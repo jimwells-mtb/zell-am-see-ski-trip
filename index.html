@@ -1,0 +1,2070 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Zell am See Ski Trip" />
+  <title>Zell am See Ski Trip</title>
+
+  <!-- Fast, clean typography with instant system fallback -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet CSS (OpenStreetMap, no API key required) -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+          },
+          colors: {
+            paper: '#FAF9F6',
+            ink: '#1E242B',
+            muted: '#5C6670',
+            accent: '#1E5B63',       // Calm Alpine Slate Teal
+            accentDark: '#16464D',
+            accentSoft: '#EBF3F4',
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Base layout locked to dynamic viewport height for iOS Safari */
+    html, body {
+      height: 100%;
+      height: 100dvh;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background-color: #FAF9F6;
+      color: #1E242B;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior: none;
+    }
+
+    #map {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100dvh;
+      z-index: 0;
+      background-color: #EFECE6;
+    }
+
+    /* Hide horizontal scrollbars on category chips while keeping touch scroll smooth */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    /* Safe-area spacing for iPhone notch and home indicator */
+    .safe-top {
+      padding-top: max(12px, env(safe-area-inset-top));
+    }
+    .safe-bottom {
+      padding-bottom: max(14px, env(safe-area-inset-bottom));
+    }
+
+    /* Custom Leaflet marker reset */
+    .custom-pin-wrapper {
+      background: transparent;
+      border: none;
+    }
+
+    /* Pulsing blue dot for user GPS location */
+    .user-location-dot {
+      width: 18px;
+      height: 18px;
+      border-radius: 9999px;
+      background: #2563EB;
+      border: 3px solid #FFFFFF;
+      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.55);
+      position: relative;
+    }
+    .user-location-dot::after {
+      content: '';
+      position: absolute;
+      inset: -10px;
+      border-radius: 9999px;
+      background: rgba(37, 99, 235, 0.25);
+      animation: pulse-ring 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+    }
+    @keyframes pulse-ring {
+      0% { transform: scale(0.5); opacity: 0.9; }
+      100% { transform: scale(1.8); opacity: 0; }
+    }
+
+    /* Subtle floating labels for 5 min / 10 min walking rings */
+    .ring-label {
+      background: rgba(250, 249, 246, 0.92);
+      color: #475569;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      padding: 2px 6px;
+      border-radius: 9999px;
+      border: 1px solid rgba(30, 36, 43, 0.12);
+      white-space: nowrap;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+      pointer-events: none;
+    }
+    .ring-label-selected {
+      background: rgba(30, 91, 99, 0.92);
+      color: #FAF9F6;
+      border-color: rgba(30, 91, 99, 0.2);
+    }
+
+    /* Compact numbered ski run pill on map */
+    .piste-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 22px;
+      height: 20px;
+      padding: 0 5px;
+      border-radius: 9999px;
+      font-size: 10px;
+      font-weight: 700;
+      color: #FFFFFF;
+      border: 1.5px solid #FAF9F6;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+      transform: translate(-50%, -50%);
+      white-space: nowrap;
+    }
+
+    /* Smooth bottom sheet animation */
+    .sheet-panel {
+      transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+    }
+    .sheet-hidden {
+      transform: translateY(110%);
+      opacity: 0;
+      pointer-events: none;
+    }
+    .sheet-visible {
+      transform: translateY(0);
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    /* Push Leaflet attribution cleanly above bottom bar */
+    .leaflet-control-attribution {
+      font-size: 9px !important;
+      background: rgba(250, 249, 246, 0.75) !important;
+      border-radius: 6px 0 0 0 !important;
+      margin-bottom: 76px !important;
+    }
+  </style>
+</head>
+<body class="font-sans antialiased select-none">
+
+  <!-- Full-Screen Interactive Map -->
+  <div id="map" aria-label="Zell am See interactive travel map"></div>
+
+  <!-- =====================================================================
+       TOP FLOATING HEADER: Search Bar + Category Filter Chips
+       ===================================================================== -->
+  <header class="fixed top-0 inset-x-0 z-20 safe-top px-3 pointer-events-none">
+    <div class="max-w-lg mx-auto flex flex-col gap-2">
+
+      <!-- Search Box -->
+      <div class="relative pointer-events-auto">
+        <div class="flex items-center bg-paper/95 backdrop-blur-md border border-ink/10 rounded-2xl shadow-md px-3.5 h-12">
+          <!-- Search Icon -->
+          <svg class="w-5 h-5 text-muted shrink-0 mr-2.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="11" cy="11" r="7"></circle>
+            <path stroke-linecap="round" d="M20 20l-3.5-3.5"></path>
+          </svg>
+          <input
+            id="searchInput"
+            type="search"
+            autocomplete="off"
+            placeholder="Search places in Zell am See..."
+            class="w-full bg-transparent text-ink placeholder-muted text-[15px] focus:outline-none select-text"
+          />
+          <button
+            id="clearSearchBtn"
+            type="button"
+            aria-label="Clear search"
+            class="hidden ml-1 p-1.5 rounded-full text-muted hover:text-ink hover:bg-ink/5 active:scale-95"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" d="M6 6l12 12M18 6L6 18"></path>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Instant Search Results Dropdown -->
+        <div
+          id="searchResults"
+          class="hidden absolute left-0 right-0 mt-1.5 bg-paper/98 backdrop-blur-md border border-ink/10 rounded-2xl shadow-xl overflow-hidden max-h-64 overflow-y-auto divide-y divide-ink/5"
+        ></div>
+      </div>
+
+      <!-- Category Filter Chips (Horizontal Scroll) -->
+      <div
+        id="categoryChips"
+        class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 pointer-events-auto"
+        role="tablist"
+        aria-label="Filter by category"
+      ></div>
+
+      <!-- Quick Area Jump Pills (Zell am See · Kaprun · Saalbach) -->
+      <div class="flex items-center gap-1.5 pointer-events-auto" aria-label="Jump to ski area">
+        <button
+          type="button"
+          data-area="zell"
+          class="area-jump-btn h-7 px-3 rounded-full text-[11px] font-semibold bg-paper/90 text-ink border border-ink/10 shadow-sm hover:bg-paper active:scale-95 transition"
+        >
+          Zell am See
+        </button>
+        <button
+          type="button"
+          data-area="kaprun"
+          class="area-jump-btn h-7 px-3 rounded-full text-[11px] font-semibold bg-paper/90 text-ink border border-ink/10 shadow-sm hover:bg-paper active:scale-95 transition"
+        >
+          Kaprun · Kitzsteinhorn
+        </button>
+        <button
+          type="button"
+          data-area="saalbach"
+          class="area-jump-btn h-7 px-3 rounded-full text-[11px] font-semibold bg-paper/90 text-ink border border-ink/10 shadow-sm hover:bg-paper active:scale-95 transition"
+        >
+          Saalbach
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- =====================================================================
+       WHOSE LIST POPOVER (Toggles right above the bottom bar)
+       ===================================================================== -->
+  <div
+    id="whoseListPopover"
+    class="hidden fixed bottom-[86px] right-3 z-30 w-64 bg-paper/98 backdrop-blur-md border border-ink/10 rounded-2xl shadow-xl p-3.5 safe-bottom"
+  >
+    <div class="flex items-center justify-between mb-2.5">
+      <span class="text-xs font-semibold uppercase tracking-wider text-muted">Whose list</span>
+      <button id="selectAllListsBtn" type="button" class="text-xs font-semibold text-accent hover:underline py-1 px-1">
+        Show all
+      </button>
+    </div>
+    <div id="whoseListItems" class="flex flex-col gap-1.5"></div>
+  </div>
+
+  <!-- =====================================================================
+       SKI PISTES TOGGLE & COMPACT LEGEND (Above bottom bar, left side)
+       ===================================================================== -->
+  <div class="fixed bottom-[86px] left-3 z-20 flex items-center gap-1.5 pointer-events-auto">
+    <button
+      id="togglePistesBtn"
+      type="button"
+      aria-pressed="true"
+      class="flex items-center gap-1.5 h-9 px-3 rounded-full bg-accent text-paper text-xs font-semibold shadow-md active:scale-95 transition"
+    >
+      <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M3 19l6-11 4 7 3-5 5 9H3z"/>
+      </svg>
+      <span>Ski Map</span>
+    </button>
+
+    <div
+      id="pisteLegend"
+      class="flex items-center gap-2.5 h-9 px-3 rounded-full bg-paper/95 backdrop-blur-md border border-ink/10 shadow-md text-[11px] font-semibold text-ink"
+    >
+      <span class="flex items-center gap-1"><span class="w-2.5 h-1 rounded-full bg-[#2563EB]"></span>Blue</span>
+      <span class="flex items-center gap-1"><span class="w-2.5 h-1 rounded-full bg-[#DC2626]"></span>Red</span>
+      <span class="flex items-center gap-1"><span class="w-2.5 h-1 rounded-full bg-[#18181B]"></span>Black</span>
+      <span class="flex items-center gap-1"><span class="w-3 border-t-2 border-dashed border-[#475569]"></span>Lift</span>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       BOTTOM ONE-HANDED ACTION BAR (Hotel · Near me · Whose list)
+       ===================================================================== -->
+  <nav
+    id="bottomBar"
+    class="fixed bottom-0 inset-x-0 z-20 safe-bottom px-3 pt-2 pointer-events-none"
+    aria-label="Map actions"
+  >
+    <div class="max-w-lg mx-auto flex items-center justify-between gap-2 bg-paper/95 backdrop-blur-md border border-ink/10 rounded-2xl shadow-lg p-1.5 pointer-events-auto">
+
+      <!-- Hotel Button -->
+      <button
+        id="hotelBtn"
+        type="button"
+        class="flex-1 flex items-center justify-center gap-2 h-12 rounded-xl text-sm font-semibold text-ink hover:bg-ink/5 active:bg-ink/10 transition"
+      >
+        <svg class="w-4 h-4 text-accent shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1v-9.5z" />
+        </svg>
+        <span>Hotel</span>
+      </button>
+
+      <div class="w-px h-6 bg-ink/10"></div>
+
+      <!-- Near Me Button -->
+      <button
+        id="nearMeBtn"
+        type="button"
+        class="flex-1 flex items-center justify-center gap-2 h-12 rounded-xl text-sm font-semibold text-ink hover:bg-ink/5 active:bg-ink/10 transition"
+      >
+        <svg class="w-4 h-4 text-accent shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 2v3m0 14v3m10-10h-3M5 12H2m15 0a5 5 0 11-10 0 5 5 0 0110 0z" />
+        </svg>
+        <span>Near me</span>
+      </button>
+
+      <div class="w-px h-6 bg-ink/10"></div>
+
+      <!-- Whose List Toggle Button -->
+      <button
+        id="whoseListBtn"
+        type="button"
+        class="flex-1 flex items-center justify-center gap-1.5 h-12 rounded-xl text-sm font-semibold text-ink hover:bg-ink/5 active:bg-ink/10 transition relative"
+      >
+        <svg class="w-4 h-4 text-accent shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a4 4 0 00-4-4h-1m-4 6H2v-2a4 4 0 014-4h6a4 4 0 014 4v2zM9 10a4 4 0 100-8 4 4 0 000 8zm8 0a3 3 0 100-6 3 3 0 000 6z" />
+        </svg>
+        <span>Lists</span>
+        <span id="listFilterDot" class="hidden w-2 h-2 rounded-full bg-accent"></span>
+      </button>
+
+    </div>
+  </nav>
+
+  <!-- =====================================================================
+       BOTTOM SHEET 1: PLACE DETAIL CARD
+       ===================================================================== -->
+  <section
+    id="placeSheet"
+    class="sheet-panel sheet-hidden fixed bottom-0 inset-x-0 z-30 safe-bottom px-3 pb-3"
+    aria-live="polite"
+  >
+    <div class="max-w-lg mx-auto bg-paper border border-ink/10 rounded-3xl shadow-2xl p-5">
+      <!-- Handle & Close -->
+      <div class="flex items-start justify-between gap-3 mb-2">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span id="placeCategoryBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold"></span>
+          <span id="placeListBadge" class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-ink/5 text-muted"></span>
+        </div>
+        <button
+          id="closePlaceSheet"
+          type="button"
+          aria-label="Close details"
+          class="w-9 h-9 flex items-center justify-center rounded-full bg-ink/5 text-muted hover:text-ink active:scale-95 shrink-0"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" d="M6 6l12 12M18 6L6 18"></path>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Place Name & Walking Distance -->
+      <h2 id="placeName" class="text-xl font-bold text-ink leading-snug mb-1"></h2>
+      <p id="placeDistanceMeta" class="text-xs font-medium text-accent mb-3"></p>
+
+      <!-- Personal Note -->
+      <p id="placeNote" class="text-[15px] text-ink/85 leading-relaxed mb-3.5 select-text"></p>
+
+      <!-- Opening Hours -->
+      <div class="flex items-start gap-2 text-xs text-muted bg-ink/[0.03] rounded-xl px-3 py-2.5 mb-4">
+        <svg class="w-4 h-4 shrink-0 mt-0.5 text-muted" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9"></circle>
+          <path stroke-linecap="round" d="M12 7v5l3 2"></path>
+        </svg>
+        <span id="placeHours" class="leading-snug"></span>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="grid grid-cols-2 gap-2.5">
+        <a
+          id="placeDirectionsBtn"
+          href="#"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="flex items-center justify-center gap-2 h-12 rounded-2xl bg-accent text-paper text-sm font-semibold shadow-sm hover:bg-accentDark active:scale-[0.98] transition"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
+          </svg>
+          Directions
+        </a>
+        <a
+          id="placeMapsBtn"
+          href="#"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="flex items-center justify-center gap-2 h-12 rounded-2xl bg-paper border border-ink/15 text-ink text-sm font-semibold hover:bg-ink/5 active:scale-[0.98] transition"
+        >
+          <svg class="w-4 h-4 text-accent" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+          </svg>
+          Google Maps
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- =====================================================================
+       BOTTOM SHEET 2: HOTEL & TAXI DRIVER CARD
+       ===================================================================== -->
+  <section
+    id="hotelSheet"
+    class="sheet-panel sheet-hidden fixed bottom-0 inset-x-0 z-30 safe-bottom px-3 pb-3"
+    aria-live="polite"
+  >
+    <div class="max-w-lg mx-auto bg-paper border border-ink/10 rounded-3xl shadow-2xl p-5">
+      <div class="flex items-start justify-between gap-3 mb-3">
+        <div>
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-accentSoft text-accent mb-1.5">
+            Our Hotel · <span id="hotelDates" class="ml-1"></span>
+          </span>
+          <h2 id="hotelNameTitle" class="text-2xl font-bold text-ink leading-tight"></h2>
+        </div>
+        <button
+          id="closeHotelSheet"
+          type="button"
+          aria-label="Close hotel card"
+          class="w-9 h-9 flex items-center justify-center rounded-full bg-ink/5 text-muted hover:text-ink active:scale-95 shrink-0"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" d="M6 6l12 12M18 6L6 18"></path>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Large Taxi-Readable Local Address (German) -->
+      <div class="bg-ink text-paper rounded-2xl p-4 mb-3 select-text">
+        <div class="text-[11px] uppercase tracking-wider text-paper/65 font-semibold mb-1">
+          Deutsch · Show to taxi driver
+        </div>
+        <div id="hotelAddressLocal" class="text-xl sm:text-2xl font-bold leading-snug tracking-tight"></div>
+      </div>
+
+      <!-- English Address -->
+      <div class="bg-ink/[0.04] rounded-2xl px-4 py-3 mb-4 select-text">
+        <div class="text-[11px] uppercase tracking-wider text-muted font-semibold mb-0.5">English</div>
+        <div id="hotelAddressEn" class="text-base font-semibold text-ink"></div>
+      </div>
+
+      <!-- Hotel Actions -->
+      <div class="grid grid-cols-2 gap-2.5">
+        <a
+          id="hotelDirectionsBtn"
+          href="#"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="flex items-center justify-center gap-2 h-12 rounded-2xl bg-accent text-paper text-sm font-semibold hover:bg-accentDark active:scale-[0.98] transition"
+        >
+          Directions back
+        </a>
+        <button
+          id="copyHotelAddressBtn"
+          type="button"
+          class="flex items-center justify-center gap-2 h-12 rounded-2xl bg-paper border border-ink/15 text-ink text-sm font-semibold hover:bg-ink/5 active:scale-[0.98] transition"
+        >
+          Copy address
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- =====================================================================
+       BOTTOM SHEET 3: NEAR ME LIST
+       ===================================================================== -->
+  <section
+    id="nearMeSheet"
+    class="sheet-panel sheet-hidden fixed bottom-0 inset-x-0 z-30 safe-bottom px-3 pb-3"
+    aria-live="polite"
+  >
+    <div class="max-w-lg mx-auto bg-paper border border-ink/10 rounded-3xl shadow-2xl p-5 flex flex-col max-h-[62dvh]">
+      <div class="flex items-center justify-between gap-2 mb-1 shrink-0">
+        <div>
+          <h2 id="nearMeTitle" class="text-lg font-bold text-ink">Nearest places</h2>
+          <p id="nearMeSubtitle" class="text-xs text-muted">Walking time estimated at 80 m/min</p>
+        </div>
+        <button
+          id="closeNearMeSheet"
+          type="button"
+          aria-label="Close nearby list"
+          class="w-9 h-9 flex items-center justify-center rounded-full bg-ink/5 text-muted hover:text-ink active:scale-95 shrink-0"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" d="M6 6l12 12M18 6L6 18"></path>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Optional banner if user is far from Zell am See (e.g. testing from home) -->
+      <div id="farAwayNotice" class="hidden mt-2 mb-1 bg-accentSoft text-accent text-xs rounded-xl px-3 py-2 flex items-center justify-between gap-2 shrink-0">
+        <span>You're currently away from Zell am See.</span>
+        <button id="sortFromHotelBtn" type="button" class="font-bold underline shrink-0 py-0.5">
+          Sort from Hotel
+        </button>
+      </div>
+
+      <div id="nearMeList" class="mt-3 overflow-y-auto divide-y divide-ink/5 -mx-2 px-2"></div>
+    </div>
+  </section>
+
+  <!-- =====================================================================
+       BOTTOM SHEET 4: SKI RUN / LIFT DETAIL CARD
+       ===================================================================== -->
+  <section
+    id="runSheet"
+    class="sheet-panel sheet-hidden fixed bottom-0 inset-x-0 z-30 safe-bottom px-3 pb-3"
+    aria-live="polite"
+  >
+    <div class="max-w-lg mx-auto bg-paper border border-ink/10 rounded-3xl shadow-2xl p-5">
+      <div class="flex items-start justify-between gap-3 mb-2">
+        <div class="flex items-center gap-2">
+          <span id="runDifficultyBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold text-white"></span>
+          <span id="runStatsBadge" class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-ink/5 text-muted"></span>
+        </div>
+        <button
+          id="closeRunSheet"
+          type="button"
+          aria-label="Close run details"
+          class="w-9 h-9 flex items-center justify-center rounded-full bg-ink/5 text-muted hover:text-ink active:scale-95 shrink-0"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" d="M6 6l12 12M18 6L6 18"></path>
+          </svg>
+        </button>
+      </div>
+
+      <h2 id="runTitle" class="text-xl font-bold text-ink leading-snug mb-1.5"></h2>
+      <p id="runNote" class="text-[15px] text-ink/85 leading-relaxed mb-4"></p>
+
+      <button
+        id="zoomToRunBtn"
+        type="button"
+        class="w-full flex items-center justify-center gap-2 h-11 rounded-2xl bg-accent text-paper text-sm font-semibold hover:bg-accentDark active:scale-[0.98] transition"
+      >
+        Fit full run on map
+      </button>
+    </div>
+  </section>
+
+  <!-- =====================================================================
+       SUBTLE TOAST MESSAGE (No alert() dialogs)
+       ===================================================================== -->
+  <div
+    id="toast"
+    class="fixed top-24 left-1/2 -translate-x-1/2 z-50 bg-ink text-paper text-xs font-medium px-4 py-2.5 rounded-full shadow-lg opacity-0 pointer-events-none transition-opacity duration-200 whitespace-nowrap"
+  ></div>
+
+  <!-- Leaflet JS -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+
+  <script>
+    /* =========================================================================
+       1. YOUR TRIP CONFIG & PLACES LIST (EDIT OR ADD PLACES HERE)
+       ========================================================================= */
+
+    // Our Hotel Details (VAYA Zell am See)
+    const HOTEL = {
+      name: 'VAYA Zell am See',
+      dates: '24 Dec – 2 Jan',
+      lat: 47.3269,
+      lng: 12.7712,
+      addressLocal: 'Schmittenstraße 125, 5700 Zell am See, Österreich',
+      addressEn: 'Schmittenstraße 125, 5700 Zell am See, Austria',
+      googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x477703729d73a875:0x25a7592d1ed01221'
+    };
+
+    // Categories, Pin Colours, and Minimal Icons
+    // Tip: Any category used in PLACES below should match one of these keys.
+    const CATEGORIES = {
+      'Ski & Lifts':          { color: '#1E5B63', icon: 'mountain' },
+      'Ski Bus':              { color: '#2B6CB0', icon: 'bus' },
+      'Mountain Bars & Food': { color: '#A63D40', icon: 'glass' },
+      'Food':                 { color: '#C2593F', icon: 'utensils' },
+      'Coffee':               { color: '#7C5338', icon: 'coffee' },
+      'Shops':                { color: '#3B6E8C', icon: 'bag' },
+      'Sights':               { color: '#4F7759', icon: 'eye' },
+      'Kids & play parks':    { color: '#C98A2C', icon: 'star' },
+      'Museums':              { color: '#6E5A7A', icon: 'landmark' }
+    };
+
+    /**
+     * YOUR PLACES LIST
+     * -------------------------------------------------------------------------
+     * Easy to edit! Copy/paste one { ... } block to add a new place.
+     * Fields:
+     *   name          : Place name
+     *   category      : Must match a key in CATEGORIES above
+     *   lat, lng      : Latitude & Longitude
+     *   note          : Short note in your own words
+     *   hours         : Opening hours (check Christmas/New Year holiday hours)
+     *   list          : Whose recommendation (e.g. 'Ours', 'Friend 1', 'Friend 2')
+     *   googleMapsUrl : Optional direct Google Maps link (leave '' to auto-generate)
+     */
+    const PLACES = [
+      {
+        name: 'trassXpress & Schmittenhöhebahn',
+        category: 'Ski & Lifts',
+        lat: 47.3266,
+        lng: 12.7725,
+        note: 'Main valley gondolas right outside VAYA Hotel — straight up to the Schmittenhöhe summit (1,965 m) in minutes.',
+        hours: 'Daily 08:30 – 16:00',
+        list: 'Ours',
+        googleMapsUrl: ''
+      },
+      {
+        name: 'Sonnenalmbahn',
+        category: 'Ski & Lifts',
+        lat: 47.3270,
+        lng: 12.7729,
+        note: 'Cable car right beside trassXpress & VAYA — takes you up to the sunny Sonnenalm & Sonnkogel side (often quieter in the morning).',
+        hours: 'Daily 08:30 – 16:00',
+        list: 'Ours',
+        googleMapsUrl: ''
+      },
+      {
+        name: 'cityXpress',
+        category: 'Ski & Lifts',
+        lat: 47.3235,
+        lng: 12.7924,
+        note: 'Town-centre gondola — super handy if you walk down to Zell am See for coffee or lunch and want to head straight back up.',
+        hours: 'Daily 08:30 – 16:00',
+        list: 'Ours',
+        googleMapsUrl: ''
+      },
+      {
+        name: 'Ebenbergbahn',
+        category: 'Ski & Lifts',
+        lat: 47.3218,
+        lng: 12.7945,
+        note: 'Chairlift right in town serving the gentle blue #16 slope — also runs for floodlit night skiing on Tuesdays & Thursdays!',
+        hours: 'Daily 08:30 – 16:00 (Night skiing Tue & Thu 18:30 – 20:30)',
+        list: 'Friend 1',
+        googleMapsUrl: ''
+      },
+      {
+        name: 'areitXpress',
+        category: 'Ski & Lifts',
+        lat: 47.3003,
+        lng: 12.7889,
+        note: 'Fast gondola from Schüttdorf up to AreitAlm & the wide blue Glocknerwiese slopes (easy hop on Ski Bus Line 660).',
+        hours: 'Daily 08:30 – 16:00',
+        list: 'Ours',
+        googleMapsUrl: ''
+      },
+      {
+        name: 'MK Maiskogelbahn (Kaprun)',
+        category: 'Ski & Lifts',
+        lat: 47.2725,
+        lng: 12.7587,
+        note: 'Main gondola right from Kaprun village centre (Line 660 bus) up to Maiskogel and the 3K K-onnection to the Kitzsteinhorn glacier.',
+        hours: 'Daily 09:00 – 16:00',
+        list: 'Ours',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x47771b5663d3c909:0xac3f2f7c4be96c2'
+      },
+      {
+        name: '3K K-onnection (Kaprun)',
+        category: 'Ski & Lifts',
+        lat: 47.2572,
+        lng: 12.7358,
+        note: 'Spectacular 3S tri-cable gondola linking Maiskogel directly across to Langwiedboden on the Kitzsteinhorn glacier.',
+        hours: 'Daily 09:30 – 16:45',
+        list: 'Ours',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x47771b4c91978df3:0x24572af64d21e065'
+      },
+      {
+        name: 'Gletscherjet 1 · Kitzsteinhorn (Kaprun)',
+        category: 'Ski & Lifts',
+        lat: 47.2305,
+        lng: 12.7252,
+        note: 'Main Kitzsteinhorn glacier valley station (direct on Ski Bus Line 660) — fast way up to snow-sure glacier runs at 3,000 m.',
+        hours: 'Daily 08:15 – 16:45',
+        list: 'Ours',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x4777054971c9b543:0xee3e365dcef8e250'
+      },
+      {
+        name: 'zellamseeXpress (Viehhofen · Saalbach Link)',
+        category: 'Ski & Lifts',
+        lat: 47.3672,
+        lng: 12.7355,
+        note: 'Gondola on the back side of Schmittenhöhe down to Viehhofen — catch the free ski bus (5 min) from here straight to Schönleitenbahn in Saalbach!',
+        hours: 'Daily 08:30 – 16:30',
+        list: 'Ours',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x4776ff20848e8db1:0xcda8b6c6ced0f023'
+      },
+      {
+        name: 'Schönleitenbahn (Saalbach Vorderglemm)',
+        category: 'Ski & Lifts',
+        lat: 47.3812,
+        lng: 12.6815,
+        note: 'Your gateway lift into the Skicircus Saalbach Hinterglemm from Viehhofen — quick ride up to Kohlmais and the main circuit.',
+        hours: 'Daily 08:30 – 16:00',
+        list: 'Ours',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x4776ff5538754051:0x6d625c3120dcd9d'
+      },
+      {
+        name: 'Kohlmaisbahn (Saalbach)',
+        category: 'Ski & Lifts',
+        lat: 47.3913,
+        lng: 12.6378,
+        note: 'Fast 10-seater gondola right in Saalbach village serving the sunny blue/red Kohlmais runs, Panorama-Alm & Hinterhag Alm.',
+        hours: 'Daily 08:30 – 16:00',
+        list: 'Ours',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x4776ffce4be21e25:0xe91f353f6d99d748'
+      },
+      {
+        name: 'Schattberg X-press (Saalbach)',
+        category: 'Ski & Lifts',
+        lat: 47.3905,
+        lng: 12.6335,
+        note: 'Iconic Saalbach gondola straight up to Schattberg Ostgipfel (2,020 m) — huge views and the gateway to Hinterglemm & the Jausern run.',
+        hours: 'Daily 08:30 – 16:00',
+        list: 'Friend 1',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x4776ffdaa3864131:0x418dce3f995cf52f'
+      },
+      {
+        name: 'Reiterkogelbahn (Hinterglemm)',
+        category: 'Ski & Lifts',
+        lat: 47.3792,
+        lng: 12.5968,
+        note: 'Central Hinterglemm gondola right by Goaßstall — great sunny runs and easy access to the Hasenauer & Zwölferkogel sides.',
+        hours: 'Daily 08:30 – 16:00',
+        list: 'Friend 2',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x47770006beb78f69:0xd783eab547fabd8'
+      },
+      {
+        name: 'Ski Bus: Schmittenhöhebahn (Line 71)',
+        category: 'Ski Bus',
+        lat: 47.3267,
+        lng: 12.7718,
+        note: 'Nearest ski bus stop to VAYA Hotel — Line 71 runs down Schmittenstraße to cityXpress and Postplatz in town (free with ski pass).',
+        hours: 'Daily ~08:00 – 18:00 (every 15–20 min)',
+        list: 'Ours',
+        googleMapsUrl: ''
+      },
+      {
+        name: 'Ski Bus: cityXpress / Schmittenstraße (Line 71)',
+        category: 'Ski Bus',
+        lat: 47.3239,
+        lng: 12.7928,
+        note: 'Line 71 stop right by the cityXpress valley station — easy ride back up the hill to VAYA Hotel.',
+        hours: 'Daily ~08:00 – 18:00 (Line 71)',
+        list: 'Ours',
+        googleMapsUrl: ''
+      },
+      {
+        name: 'Ski Bus: Zell am See Postplatz (Lines 71 & 660)',
+        category: 'Ski Bus',
+        lat: 47.3232,
+        lng: 12.7980,
+        note: 'Main town-centre ski bus hub — catch Line 71 back up to VAYA Hotel or Line 660 towards AreitXpress & Kaprun/Kitzsteinhorn.',
+        hours: 'Daily (Lines 71 & 660)',
+        list: 'Ours',
+        googleMapsUrl: ''
+      },
+      {
+        name: 'Ski Bus: Zell am See Bahnhof (Line 660)',
+        category: 'Ski Bus',
+        lat: 47.3204,
+        lng: 12.7966,
+        note: 'Train station bus hub for Line 660 direct to Schüttdorf (areitXpress) and Kaprun / Kitzsteinhorn glacier.',
+        hours: 'Daily (Line 660 every 15–30 min)',
+        list: 'Ours',
+        googleMapsUrl: ''
+      },
+      {
+        name: 'Ski Bus: Schüttdorf Areitbahn (Line 660)',
+        category: 'Ski Bus',
+        lat: 47.3005,
+        lng: 12.7896,
+        note: 'Ski bus stop right outside the areitXpress valley station on Line 660 (between Zell am See & Kaprun).',
+        hours: 'Daily (Line 660)',
+        list: 'Ours',
+        googleMapsUrl: ''
+      },
+      {
+        name: 'Berghotel Schmittenhöhe',
+        category: 'Mountain Bars & Food',
+        lat: 47.3293,
+        lng: 12.7374,
+        note: 'Summit restaurant at 1,965 m right by Schmittenhöhebahn top station — huge 360° panorama sun terrace.',
+        hours: 'Daily 09:00 – 16:30',
+        list: 'Ours',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x47771cc22a9f5341:0x71017b8e5ebead6b'
+      },
+      {
+        name: 'SchnapsHans Alm Bar',
+        category: 'Mountain Bars & Food',
+        lat: 47.3291,
+        lng: 12.7379,
+        note: 'Lively summit après-ski bar right next to Berghotel Schmittenhöhe — loud music, sunny deck & great atmosphere before the last gondola or Trass run.',
+        hours: 'Daily 09:00 – 16:30',
+        list: 'Friend 2',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x47770378faec4481:0xfac48b6f13b9efe9'
+      },
+      {
+        name: 'Franzl',
+        category: 'Mountain Bars & Food',
+        lat: 47.3298,
+        lng: 12.7382,
+        note: 'Modern alpine mountain restaurant right at the trassXpress top station — great coffee, burgers and warm lunches.',
+        hours: 'Daily 09:00 – 16:30',
+        list: 'Ours',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x477703ef271df395:0xdf2172c3eec07044'
+      },
+      {
+        name: 'Sonnkogel Restaurant',
+        category: 'Mountain Bars & Food',
+        lat: 47.3442,
+        lng: 12.7556,
+        note: 'Top of Sonnkogelbahn (1,850 m) — one of the sunniest terraces on the mountain with great Pinzgau classics.',
+        hours: 'Daily 09:00 – 16:30',
+        list: 'Ours',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x477702ebc63dbe7f:0x4c48bc20e87d7ec9'
+      },
+      {
+        name: "Blaickner's Sonnalm",
+        category: 'Mountain Bars & Food',
+        lat: 47.3358,
+        lng: 12.7643,
+        note: 'Cosy, highly rated family-run mountain hut by Sonnenalm — awesome Kaiserschmarrn and warm service.',
+        hours: 'Daily 09:00 – 17:00',
+        list: 'Friend 1',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x477702dadbf19e07:0x6730fc9c2a500045'
+      },
+      {
+        name: 'Schmiedhof Alm',
+        category: 'Mountain Bars & Food',
+        lat: 47.3332,
+        lng: 12.7676,
+        note: 'Charming wooden alpine hut on the sunny Sonnenalm / Tannwald side — ideal stop on the red run home to VAYA.',
+        hours: 'Daily 09:00 – 16:30',
+        list: 'Ours',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x477702c7a94e977d:0x8087216c11e3b459'
+      },
+      {
+        name: 'Breiteck Alm',
+        category: 'Mountain Bars & Food',
+        lat: 47.3221,
+        lng: 12.7482,
+        note: 'Classic ski-in hut & big sun deck at the Breiteck junction (between blue #1 and black #5).',
+        hours: 'Daily 09:00 – 16:30',
+        list: 'Friend 1',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x47771d2714dc1dad:0xd9127e673c8eb6d2'
+      },
+      {
+        name: 'AreitLounge',
+        category: 'Mountain Bars & Food',
+        lat: 47.3066,
+        lng: 12.7623,
+        note: 'Stylish alpine lounge, fireplace & sunny terrace right at the areitXpress top station — great lunch & cocktails.',
+        hours: 'Daily 09:00 – 17:00',
+        list: 'Ours',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x477703356034abd3:0x921a8c6c1969fe51'
+      },
+      {
+        name: 'AreitAlm',
+        category: 'Mountain Bars & Food',
+        lat: 47.3063,
+        lng: 12.7628,
+        note: 'Classic Austrian ski hut & umbrella bar right beside AreitLounge — lively afternoon après-ski at the bottom of Glocknerwiese.',
+        hours: 'Daily 09:00 – 16:30',
+        list: 'Friend 2',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x477703356223bff9:0x65da6cf5bdd45d3a'
+      },
+      {
+        name: 'Eder Hütte',
+        category: 'Mountain Bars & Food',
+        lat: 47.3336,
+        lng: 12.7438,
+        note: 'Traditional rustic ski hut on the Viehhofen/north side of Schmittenhöhe — super cosy inside and great homemade food.',
+        hours: 'Daily 09:00 – 16:00',
+        list: 'Friend 1',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x4777030114b59a91:0xc70aa09dce75517a'
+      },
+      {
+        name: 'Cabrio Bar & Restaurant',
+        category: 'Mountain Bars & Food',
+        lat: 47.3267,
+        lng: 12.7727,
+        note: 'Valley après-ski umbrella bar right at the Schmittenhöhebahn & trassXpress bottom station — just steps from VAYA Hotel!',
+        hours: 'Daily 09:00 – 20:00',
+        list: 'Friend 2',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x47771dbde8a589ad:0x118aeb04a29a8977'
+      },
+      {
+        name: 'Gipfel Restaurant · Top of Salzburg (Kaprun)',
+        category: 'Mountain Bars & Food',
+        lat: 47.1932,
+        lng: 12.6878,
+        note: 'Salzburg’s highest restaurant at 3,029 m on the Kitzsteinhorn summit — unreal views over the Hohe Tauern peaks.',
+        hours: 'Daily 08:30 – 16:00',
+        list: 'Ours',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x47770fb9a411c79b:0xc34479c7f07b79b6'
+      },
+      {
+        name: 'Alpincenter · Kitzsteinhorn (Kaprun)',
+        category: 'Mountain Bars & Food',
+        lat: 47.2118,
+        lng: 12.6912,
+        note: 'Main glacier hub at 2,450 m with big sun terrace, Skyline Bar and warm self-service/table dining right at the top of Gletscherjet 2.',
+        hours: 'Daily 08:30 – 16:30',
+        list: 'Ours',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x47770f8e5ca8ab57:0xd0490175e7eeb509'
+      },
+      {
+        name: 'Krefelder Hütte (Kaprun)',
+        category: 'Mountain Bars & Food',
+        lat: 47.2175,
+        lng: 12.6952,
+        note: 'Traditional alpine refuge at 2,295 m right beside the Kitzsteinhorn slopes — much cosier and quieter than the big main stations.',
+        hours: 'Daily 09:00 – 16:00',
+        list: 'Friend 1',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x47770f8ba064e0bd:0xb10469a86d8c0699'
+      },
+      {
+        name: 'Jausenstation Häuslalm (Kaprun)',
+        category: 'Mountain Bars & Food',
+        lat: 47.2248,
+        lng: 12.7056,
+        note: 'Popular ski hut & umbrella bar at Langwiedboden (1,976 m) right by the 3K K-onnection — great afternoon sun & lively glacier après-ski.',
+        hours: 'Daily 09:00 – 17:00',
+        list: 'Friend 2',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x47770566b6778a89:0xd44244fa2bd39e99'
+      },
+      {
+        name: 'Alpengasthaus Glocknerblick (Maiskogel · Kaprun)',
+        category: 'Mountain Bars & Food',
+        lat: 47.2598,
+        lng: 12.7325,
+        note: 'Top-rated sunny family hut on Maiskogel with panoramic views and homemade Austrian classics — lovely stop before riding the MK gondola down.',
+        hours: 'Tue–Sun 10:00 – 16:30 (Closed Mon)',
+        list: 'Ours',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x477704e0f3e5355b:0x33d53fae6440e089'
+      },
+      {
+        name: 'Hinterhag Alm (Saalbach)',
+        category: 'Mountain Bars & Food',
+        lat: 47.3958,
+        lng: 12.6388,
+        note: 'Legendary Saalbach ski hut & après-ski spot right on the Kohlmais home run — famous for the 4 pm "Herzerltanz" and live music.',
+        hours: 'Daily 12:00 – 20:00',
+        list: 'Friend 2',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x4776ffcf4a957b01:0xb9eafdd321f2ae08'
+      },
+      {
+        name: 'Panorama-Alm (Saalbach)',
+        category: 'Mountain Bars & Food',
+        lat: 47.4065,
+        lng: 12.6425,
+        note: 'Huge sunny wooden terrace high on the Kohlmais ridge — fantastic views, hearty ribs/Kaiserschmarrn and great vibe.',
+        hours: 'Daily 10:00 – 17:00',
+        list: 'Ours',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x4776ffb3a531073d:0x1a9fb180ee897016'
+      },
+      {
+        name: 'SKY Rest Schattberg (Saalbach)',
+        category: 'Mountain Bars & Food',
+        lat: 47.3712,
+        lng: 12.6375,
+        note: 'Modern summit restaurant & bar at 2,020 m right at the top of Schattberg X-press — ideal lunch stop with 360° alpine views.',
+        hours: 'Daily 08:30 – 17:00',
+        list: 'Friend 1',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x477700333d82bf17:0x62b8b3ce6d7b4217'
+      },
+      {
+        name: 'Goaßstall (Hinterglemm)',
+        category: 'Mountain Bars & Food',
+        lat: 47.3770,
+        lng: 12.5965,
+        note: 'Famous Hinterglemm après-ski hut & restaurant right beside the Reiterkogelbahn slope — wild atmosphere in the late afternoon!',
+        hours: 'Tue–Sun 10:30 – 20:00 (Closed Mon)',
+        list: 'Friend 2',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x47770001322652ff:0x9a5e0ad0fae14e04'
+      },
+      {
+        name: 'Sport2000 Schmitten',
+        category: 'Shops',
+        lat: 47.3268,
+        lng: 12.7715,
+        note: 'Super convenient ski rental right at Schmittenstraße 125, practically next door to VAYA.',
+        hours: 'Daily 08:30 – 12:00, 14:00 – 17:00',
+        list: 'Ours',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x477702d5ded2bf4d:0xf05421c78cb8833d'
+      },
+      {
+        name: 'Bründl Sports (Schmittenhöhebahn)',
+        category: 'Shops',
+        lat: 47.3265,
+        lng: 12.7727,
+        note: 'Big ski hire, boot fitting and spare goggles/gloves right at the valley station.',
+        hours: 'Daily 08:15 – 18:00',
+        list: 'Friend 1',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x477702d58c6cea31:0xee5c0fd045c31720'
+      },
+      {
+        name: 'Restaurant Appetit',
+        category: 'Food',
+        lat: 47.3236,
+        lng: 12.7971,
+        note: 'Cosy spot in the old town (Kirchengasse 1). Book ahead for Christmas/New Year week.',
+        hours: 'Daily 11:30 – 22:00',
+        list: 'Ours',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x47771d969eb53e79:0xcef9ad3ffd429f84'
+      },
+      {
+        name: 'Restaurant Kupferkessel',
+        category: 'Food',
+        lat: 47.3210,
+        lng: 12.7967,
+        note: 'Classic hearty Austrian food, pizzas and steaks — great for a relaxed post-ski dinner.',
+        hours: 'Mon–Tue, Thu–Sat 10:00 – 23:00 (Closed Wed & Sun)',
+        list: 'Friend 1',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x47771cded4e09caf:0xc82b8b366ad7a17f'
+      },
+      {
+        name: 'Villa Crazy Daisy',
+        category: 'Food',
+        lat: 47.3228,
+        lng: 12.7990,
+        note: 'Lively après-ski terrace, burgers and warm drinks in the centre of town.',
+        hours: 'Daily 10:00 – 00:00',
+        list: 'Friend 2',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x47771d2061e49985:0xa408357f10faf052'
+      },
+      {
+        name: 'Bella Bean Coffee Roastery',
+        category: 'Coffee',
+        lat: 47.3235,
+        lng: 12.7988,
+        note: 'Proper speciality flat whites and house-roasted beans at Schloßplatz 2a.',
+        hours: 'Mon–Sat 08:00 – 17:00 (Closed Sun)',
+        list: 'Ours',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x47771d94f9d04fef:0xc80f1000348061a7'
+      },
+      {
+        name: 'Café de la Vieille Ville',
+        category: 'Coffee',
+        lat: 47.3233,
+        lng: 12.7972,
+        note: 'Tiny V60 pour-over & espresso spot tucked into Sebastian-Hörl-Gasse.',
+        hours: 'Check festive hours (typically 11:30 – 19:30)',
+        list: 'Friend 2',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x47771dfcecb050c3:0x69b658d4ac777df'
+      },
+      {
+        name: 'Elisabethpark & Lake Promenade',
+        category: 'Sights',
+        lat: 47.3243,
+        lng: 12.8005,
+        note: 'Flat lakeside stroll with views across Lake Zell and the snow-covered peaks. Magical at dusk.',
+        hours: 'Open daily (lakefront promenade)',
+        list: 'Ours',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x47771cddb428bc71:0x901f8d46eb3be35c'
+      },
+      {
+        name: 'Freizeitzentrum Zell am See',
+        category: 'Kids & play parks',
+        lat: 47.3263,
+        lng: 12.7939,
+        note: 'Indoor heated pool with slide, kids area, sauna and ice rink — ideal for a bad-weather afternoon.',
+        hours: 'Daily 11:00 – 21:30',
+        list: 'Friend 1',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x47771d271d415ec3:0x1f31089ffb44ad00'
+      },
+      {
+        name: 'Museum Vogtturm',
+        category: 'Museums',
+        lat: 47.3237,
+        lng: 12.7979,
+        note: '1,000-year-old tower on Stadtplatz with local Alpine and ski history across 4 floors.',
+        hours: 'Tue–Wed, Sat–Sun 13:00 – 18:00',
+        list: 'Friend 2',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x47771d20a2eb5ec1:0xe6ffefb558b77e2d'
+      }
+    ];
+
+    /**
+     * SCHMITTENHÖHE SKI MAP DATA (COLOURED RUNS & LIFT LINES)
+     * -------------------------------------------------------------------------
+     * difficulty: 'blue' (Easy), 'red' (Intermediate), 'black' (Difficult)
+     * coords    : Array of [lat, lng] points following the run down the mountain
+     */
+    const PISTE_COLORS = {
+      blue:  { hex: '#2563EB', label: 'Blue · Easy' },
+      red:   { hex: '#DC2626', label: 'Red · Intermediate' },
+      black: { hex: '#18181B', label: 'Black · Difficult' }
+    };
+
+    const SKI_RUNS = [
+      {
+        number: '14',
+        name: 'Trass Abfahrt',
+        difficulty: 'black',
+        stats: '4.1 km · 1,000 m drop',
+        note: 'Famous steep black run (up to 70% gradient) from Schmittenhöhe summit straight down to the valley station right beside VAYA Hotel. Best skied early before it gets icy.',
+        coords: [
+          [47.3292, 12.7376],
+          [47.3296, 12.7465],
+          [47.3292, 12.7555],
+          [47.3282, 12.7640],
+          [47.3266, 12.7724]
+        ]
+      },
+      {
+        number: '13',
+        name: 'Standard Abfahrt',
+        difficulty: 'black',
+        stats: '3.8 km · Steep valley run',
+        note: 'Classic shaded black valley descent parallel to Trass — brings you directly back to Schmittenhöhebahn & VAYA Hotel.',
+        coords: [
+          [47.3292, 12.7376],
+          [47.3274, 12.7455],
+          [47.3264, 12.7545],
+          [47.3260, 12.7635],
+          [47.3265, 12.7723]
+        ]
+      },
+      {
+        number: '5',
+        name: 'Nordabfahrt',
+        difficulty: 'black',
+        stats: '3.5 km · Shaded black',
+        note: 'Steep, north-facing black descent from the Breiteck/Hirschkogel ridge towards the valley. Holds firm snow well in the afternoon.',
+        coords: [
+          [47.3220, 12.7480],
+          [47.3238, 12.7550],
+          [47.3248, 12.7630],
+          [47.3262, 12.7718]
+        ]
+      },
+      {
+        number: '21',
+        name: 'Tannwaldabfahrt',
+        difficulty: 'red',
+        stats: '2.9 km · Red home run',
+        note: 'Scenic forested red valley run from Sonnenalm straight back to VAYA Hotel — widened recently and much friendlier than the black runs!',
+        coords: [
+          [47.3356, 12.7640],
+          [47.3335, 12.7675],
+          [47.3308, 12.7702],
+          [47.3272, 12.7726]
+        ]
+      },
+      {
+        number: '12',
+        name: 'Sonnengratpiste',
+        difficulty: 'red',
+        stats: '2.4 km · Sunny ridge',
+        note: 'Great wide red cruiser on the quieter Sonnkogel–Sonnenalm side. Catch it in the morning for crisp snow and lake views.',
+        coords: [
+          [47.3442, 12.7555],
+          [47.3412, 12.7588],
+          [47.3382, 12.7615],
+          [47.3356, 12.7640]
+        ]
+      },
+      {
+        number: '18',
+        name: 'Hochmaispiste',
+        difficulty: 'red',
+        stats: '2.1 km · Sunny red',
+        note: 'Fun rolling red run on the sunny Hochmais / Sonnkogel face — near the Funslope XXL.',
+        coords: [
+          [47.3442, 12.7555],
+          [47.3422, 12.7510],
+          [47.3388, 12.7562],
+          [47.3356, 12.7640]
+        ]
+      },
+      {
+        number: '15',
+        name: 'cityXpress Abfahrt',
+        difficulty: 'red',
+        stats: '2.6 km · To town centre',
+        note: 'Valley run from the cityXpress mid-mountain down to Zell am See town centre — ideal for finishing near coffee or dinner.',
+        coords: [
+          [47.3175, 12.7735],
+          [47.3198, 12.7805],
+          [47.3218, 12.7868],
+          [47.3235, 12.7924]
+        ]
+      },
+      {
+        number: '4',
+        name: 'Schüttabfahrt',
+        difficulty: 'red',
+        stats: '3.2 km · To Schüttdorf',
+        note: 'Long red valley descent from AreitAlm down to the areitXpress valley station in Schüttdorf. Beginners should download on the gondola.',
+        coords: [
+          [47.3065, 12.7625],
+          [47.3042, 12.7715],
+          [47.3020, 12.7805],
+          [47.3003, 12.7889]
+        ]
+      },
+      {
+        number: '1',
+        name: 'Breiteckpiste',
+        difficulty: 'blue',
+        stats: '2.2 km · High alpine blue',
+        note: 'Wide, panoramic blue run sweeping down from the Schmittenhöhe summit (1,965 m) towards Breiteckalm and Hirschkogel.',
+        coords: [
+          [47.3292, 12.7376],
+          [47.3258, 12.7422],
+          [47.3220, 12.7480],
+          [47.3158, 12.7508]
+        ]
+      },
+      {
+        number: '3',
+        name: 'Glocknerwiese',
+        difficulty: 'blue',
+        stats: '2.4 km · Family favourite',
+        note: 'Super wide, gentle blue run with Grossglockner views — the best area on the mountain for warm-up laps, kids, and developing skiers.',
+        coords: [
+          [47.3158, 12.7508],
+          [47.3125, 12.7550],
+          [47.3095, 12.7590],
+          [47.3065, 12.7625]
+        ]
+      },
+      {
+        number: '2',
+        name: 'Hirschkogelpiste',
+        difficulty: 'blue',
+        stats: '3.2 km · Scenic blue',
+        note: 'Long blue cruiser connecting Hirschkogel across towards the cityXpress top station overlooking Lake Zell.',
+        coords: [
+          [47.3158, 12.7508],
+          [47.3168, 12.7585],
+          [47.3174, 12.7662],
+          [47.3175, 12.7735]
+        ]
+      },
+      {
+        number: '16',
+        name: 'Ebenbergabfahrt',
+        difficulty: 'blue',
+        stats: '1.5 km · Night skiing',
+        note: 'Gentle blue slope right above Zell am See town centre — floodlit for night skiing on Tuesdays & Thursdays until 20:30!',
+        coords: [
+          [47.3195, 12.7850],
+          [47.3204, 12.7895],
+          [47.3218, 12.7945]
+        ]
+      }
+    ];
+
+    const SKI_LIFTS = [
+      { name: 'trassXpress / Schmittenhöhebahn', coords: [[47.3266, 12.7725], [47.3292, 12.7376]] },
+      { name: 'Sonnenalmbahn',                   coords: [[47.3270, 12.7729], [47.3356, 12.7640]] },
+      { name: 'Sonnkogelbahn',                   coords: [[47.3356, 12.7640], [47.3442, 12.7555]] },
+      { name: 'cityXpress',                      coords: [[47.3235, 12.7924], [47.3175, 12.7735]] },
+      { name: 'Ebenbergbahn',                    coords: [[47.3218, 12.7945], [47.3195, 12.7850]] },
+      { name: 'areitXpress',                     coords: [[47.3003, 12.7889], [47.3065, 12.7625]] },
+      { name: 'Areitbahn II / Hirschkogel',      coords: [[47.3065, 12.7625], [47.3158, 12.7508]] },
+      { name: 'Breiteckbahn',                    coords: [[47.3158, 12.7508], [47.3220, 12.7480], [47.3292, 12.7376]] },
+      // Viehhofen & Saalbach Hinterglemm main lifts
+      { name: 'zellamseeXpress',                 coords: [[47.3672, 12.7355], [47.3365, 12.7365]] },
+      { name: 'Schönleitenbahn',                 coords: [[47.3812, 12.6815], [47.4055, 12.6680]] },
+      { name: 'Kohlmaisbahn',                    coords: [[47.3913, 12.6378], [47.4065, 12.6425]] },
+      { name: 'Schattberg X-press',              coords: [[47.3905, 12.6335], [47.3712, 12.6375]] },
+      { name: 'Reiterkogelbahn',                 coords: [[47.3792, 12.5968], [47.3645, 12.5910]] },
+      // Kaprun (Maiskogel & Kitzsteinhorn) main lifts
+      { name: 'MK Maiskogelbahn',                coords: [[47.2725, 12.7587], [47.2572, 12.7358]] },
+      { name: '3K K-onnection',                  coords: [[47.2572, 12.7358], [47.2248, 12.7056]] },
+      { name: 'Gletscherjet 1–2 & Gipfelbahn',   coords: [[47.2305, 12.7252], [47.2248, 12.7056], [47.2118, 12.6912], [47.1932, 12.6878]] }
+    ];
+
+    /* =========================================================================
+       2. APP STATE & HELPERS
+       ========================================================================= */
+
+    const WALK_METERS_PER_MIN = 80;
+
+    // Collect unique recommenders in order of appearance
+    const ALL_LISTS = [...new Set(PLACES.map(p => p.list))];
+
+    const state = {
+      activeCategory: 'All',
+      activeLists: new Set(ALL_LISTS),
+      selectedPlace: null,
+      selectedRun: null,
+      showPistes: true,
+      userLocation: null, // { lat, lng }
+      nearMeOrigin: 'user' // 'user' | 'hotel'
+    };
+
+    // Small crisp SVG icons for map pins
+    const ICONS = {
+      mountain: '<path stroke-linecap="round" stroke-linejoin="round" d="M3 19l6-11 4 7 3-5 5 9H3z"/>',
+      bus:      '<rect x="5" y="4" width="14" height="13" rx="2.5" stroke-linecap="round" stroke-linejoin="round"/><path stroke-linecap="round" stroke-linejoin="round" d="M5 11h14M8 17v2m8-2v2M8.5 14h.01M15.5 14h.01"/>',
+      glass:    '<path stroke-linecap="round" stroke-linejoin="round" d="M8 21h8m-4-9v9M6 4h12l-1.2 5.4A5 5 0 0112 13a5 5 0 01-4.8-3.6L6 4z"/>',
+      utensils: '<path stroke-linecap="round" stroke-linejoin="round" d="M7 3v7a2 2 0 002 2v9m0-18v7m4-7v7a2 2 0 01-2 2m7-9v18m0-18c2 1 2 6 0 9"/>',
+      coffee:   '<path stroke-linecap="round" stroke-linejoin="round" d="M17 8h1a3 3 0 010 6h-1M5 8h12v7a4 4 0 01-4 4H9a4 4 0 01-4-4V8zm3-4h6"/>',
+      bag:      '<path stroke-linecap="round" stroke-linejoin="round" d="M6 8h12l-1 12H7L6 8zm3 0V6a3 3 0 016 0v2"/>',
+      eye:      '<path stroke-linecap="round" stroke-linejoin="round" d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.5"/>',
+      star:     '<path stroke-linecap="round" stroke-linejoin="round" d="M12 3l2.6 5.4 6 .9-4.3 4.2 1 6-5.3-2.8-5.3 2.8 1-6-4.3-4.2 6-.9L12 3z"/>',
+      landmark: '<path stroke-linecap="round" stroke-linejoin="round" d="M3 20h18M4 10h16M12 3l8 5H4l8-5zM6 10v10M10 10v10M14 10v10M18 10v10"/>',
+      hotel:    '<path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1v-9.5z"/>'
+    };
+
+    // Haversine distance in metres
+    function getDistanceMeters(lat1, lng1, lat2, lng2) {
+      const R = 6371000;
+      const toRad = d => (d * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLng = toRad(lng2 - lng1);
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+        Math.sin(dLng / 2) * Math.sin(dLng / 2);
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    // Format walking time & distance cleanly
+    function formatWalkTime(meters) {
+      const mins = Math.max(1, Math.round(meters / WALK_METERS_PER_MIN));
+      if (meters < 1000) {
+        return `${mins} min walk · ${Math.round(meters / 10) * 10} m`;
+      }
+      const km = (meters / 1000).toFixed(1);
+      if (mins > 90) {
+        return `${km} km away`;
+      }
+      return `${mins} min walk · ${km} km`;
+    }
+
+    // Show subtle floating toast message
+    let toastTimer = null;
+    function showToast(message) {
+      const el = document.getElementById('toast');
+      el.textContent = message;
+      el.classList.remove('opacity-0');
+      el.classList.add('opacity-100');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.remove('opacity-100');
+        el.classList.add('opacity-0');
+      }, 2400);
+    }
+
+    /* =========================================================================
+       3. INITIALISE LEAFLET MAP & WALKING CIRCLES
+       ========================================================================= */
+
+    const map = L.map('map', {
+      zoomControl: false,
+      attributionControl: true
+    }).setView([47.3245, 12.7745], 13);
+
+    // Esri World Topo Map tiles (no API key, no Referer blocks in previews/local files, crisp terrain for Zell am See)
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 19,
+      attribution: 'Tiles &copy; Esri &mdash; Esri, Garmin, USGS, OpenStreetMap contributors'
+    }).addTo(map);
+
+    // Live OpenSnowMap Pistes Overlay (renders full Alps pistes on mobile/hosted browsers; silently hidden if blocked)
+    const TRANSPARENT_PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+    const openSnowMapLayer = L.tileLayer('https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png', {
+      maxZoom: 18,
+      opacity: 0.72,
+      errorTileUrl: TRANSPARENT_PIXEL,
+      attribution: '&copy; OpenSnowMap.org'
+    }).addTo(map);
+
+    const skiMapLayer = L.layerGroup().addTo(map);
+    const markersLayer = L.layerGroup().addTo(map);
+    const hotelRingsLayer = L.layerGroup().addTo(map);
+    const selectedRingsLayer = L.layerGroup().addTo(map);
+    let userLocationMarker = null;
+
+    // Render interactive coloured ski runs (Blue / Red / Black) + dashed lift lines
+    function renderSkiMap() {
+      skiMapLayer.clearLayers();
+      if (!state.showPistes) return;
+
+      // 1. Draw lift lines first (subtle dashed slate)
+      SKI_LIFTS.forEach(lift => {
+        L.polyline(lift.coords, {
+          color: '#334155',
+          weight: 2.2,
+          opacity: 0.75,
+          dashArray: '5, 6',
+          interactive: false
+        }).addTo(skiMapLayer);
+      });
+
+      // 2. Draw coloured ski runs with crisp white casing + tappable hit area + run number pill
+      SKI_RUNS.forEach(run => {
+        const meta = PISTE_COLORS[run.difficulty] || PISTE_COLORS.blue;
+        const isSelected = state.selectedRun && state.selectedRun.number === run.number;
+
+        // White halo casing for clear contrast on alpine topo map
+        L.polyline(run.coords, {
+          color: '#FAF9F6',
+          weight: isSelected ? 9 : 6.5,
+          opacity: 0.9,
+          lineCap: 'round',
+          lineJoin: 'round',
+          interactive: false
+        }).addTo(skiMapLayer);
+
+        // Coloured piste line
+        const pisteLine = L.polyline(run.coords, {
+          color: meta.hex,
+          weight: isSelected ? 5.5 : 3.5,
+          opacity: 0.95,
+          lineCap: 'round',
+          lineJoin: 'round'
+        }).addTo(skiMapLayer);
+
+        // Wider invisible tap target for effortless one-handed tapping on iPhone
+        const hitLine = L.polyline(run.coords, {
+          color: meta.hex,
+          weight: 20,
+          opacity: 0
+        }).addTo(skiMapLayer);
+
+        const handleTap = e => {
+          L.DomEvent.stopPropagation(e);
+          selectSkiRun(run);
+        };
+        pisteLine.on('click', handleTap);
+        hitLine.on('click', handleTap);
+
+        // Numbered piste badge at midpoint of run
+        const midIdx = Math.floor(run.coords.length / 2);
+        const midPoint = run.coords[midIdx];
+        const badgeMarker = L.marker(midPoint, {
+          icon: L.divIcon({
+            className: 'custom-pin-wrapper',
+            html: `<div class="piste-badge" style="background:${meta.hex};">${run.number}</div>`,
+            iconSize: [0, 0]
+          }),
+          zIndexOffset: isSelected ? 350 : 50
+        }).addTo(skiMapLayer);
+
+        badgeMarker.on('click', handleTap);
+      });
+    }
+
+    // Helper: Draw dashed 5 min (400 m) and 10 min (800 m) walking circles with subtle labels
+    function drawWalkingCircles(layerGroup, lat, lng, isSelected = false) {
+      layerGroup.clearLayers();
+      const strokeColor = isSelected ? '#1E5B63' : '#64748B';
+      const labelClass = isSelected ? 'ring-label ring-label-selected' : 'ring-label';
+
+      [
+        { radius: 400, text: '5 min' },
+        { radius: 800, text: '10 min' }
+      ].forEach(({ radius, text }) => {
+        L.circle([lat, lng], {
+          radius,
+          color: strokeColor,
+          weight: isSelected ? 1.8 : 1.4,
+          opacity: isSelected ? 0.75 : 0.55,
+          dashArray: '6, 6',
+          fillColor: strokeColor,
+          fillOpacity: isSelected ? 0.05 : 0.03,
+          interactive: false
+        }).addTo(layerGroup);
+
+        // Place small ring label at the northern edge of the circle
+        const labelLat = lat + (radius / 111320);
+        L.marker([labelLat, lng], {
+          interactive: false,
+          icon: L.divIcon({
+            className: 'custom-pin-wrapper',
+            html: `<div class="${labelClass}" style="transform:translate(-50%,-50%);">${text}</div>`,
+            iconSize: [0, 0]
+          })
+        }).addTo(layerGroup);
+      });
+    }
+
+    // Draw permanent dashed walking rings around VAYA Hotel
+    drawWalkingCircles(hotelRingsLayer, HOTEL.lat, HOTEL.lng, false);
+
+    // Create custom pin HTML
+    function createPinIcon(color, iconKey, isHotel = false, isSelected = false) {
+      const size = isHotel ? 42 : (isSelected ? 42 : 34);
+      const svgPath = ICONS[iconKey] || ICONS.star;
+      const ring = isSelected ? 'box-shadow: 0 0 0 4px rgba(30,91,99,0.28), 0 4px 12px rgba(0,0,0,0.25);' : 'box-shadow: 0 3px 8px rgba(0,0,0,0.24);';
+      const border = isHotel ? '3px solid #FAF9F6' : '2.5px solid #FAF9F6';
+
+      return L.divIcon({
+        className: 'custom-pin-wrapper',
+        iconSize: [size, size],
+        iconAnchor: [size / 2, size / 2],
+        html: `
+          <div style="
+            width:${size}px;
+            height:${size}px;
+            border-radius:9999px;
+            background:${color};
+            border:${border};
+            ${ring}
+            display:flex;
+            align-items:center;
+            justify-content:center;
+            transition: transform 0.15s ease;
+          ">
+            <svg width="${isHotel ? 20 : 16}" height="${isHotel ? 20 : 16}" viewBox="0 0 24 24" fill="none" stroke="#FAF9F6" stroke-width="2.1">
+              ${svgPath}
+            </svg>
+          </div>
+        `
+      });
+    }
+
+    // Add VAYA Hotel Pin
+    const hotelMarker = L.marker([HOTEL.lat, HOTEL.lng], {
+      icon: createPinIcon('#1E242B', 'hotel', true, false),
+      zIndexOffset: 500
+    }).addTo(map);
+
+    hotelMarker.on('click', () => {
+      openHotelSheet();
+    });
+
+    /* =========================================================================
+       4. RENDER FILTERED PLACE PINS
+       ========================================================================= */
+
+    function getVisiblePlaces() {
+      return PLACES.filter(place => {
+        const matchCat = state.activeCategory === 'All' || place.category === state.activeCategory;
+        const matchList = state.activeLists.has(place.list);
+        return matchCat && matchList;
+      });
+    }
+
+    function renderMarkers() {
+      markersLayer.clearLayers();
+      const visible = getVisiblePlaces();
+
+      visible.forEach(place => {
+        const catMeta = CATEGORIES[place.category] || { color: '#1E5B63', icon: 'star' };
+        const isSelected = state.selectedPlace && state.selectedPlace.name === place.name;
+
+        const marker = L.marker([place.lat, place.lng], {
+          icon: createPinIcon(catMeta.color, catMeta.icon, false, isSelected),
+          zIndexOffset: isSelected ? 400 : 100
+        });
+
+        marker.on('click', () => {
+          selectPlace(place);
+        });
+
+        marker.addTo(markersLayer);
+      });
+    }
+
+    /* =========================================================================
+       5. CATEGORY CHIPS & WHOSE LIST FILTER UI
+       ========================================================================= */
+
+    function renderCategoryChips() {
+      const container = document.getElementById('categoryChips');
+      container.innerHTML = '';
+
+      const categories = ['All', ...Object.keys(CATEGORIES)];
+      categories.forEach(cat => {
+        const isActive = state.activeCategory === cat;
+        const catMeta = CATEGORIES[cat];
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.setAttribute('role', 'tab');
+        btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        btn.className = isActive
+          ? 'shrink-0 flex items-center gap-1.5 h-10 px-4 rounded-full text-xs font-semibold bg-accent text-paper shadow-md transition active:scale-95'
+          : 'shrink-0 flex items-center gap-1.5 h-10 px-3.5 rounded-full text-xs font-semibold bg-paper/95 text-ink border border-ink/10 shadow-sm hover:bg-paper transition active:scale-95';
+
+        const dotHtml = catMeta
+          ? `<span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${isActive ? '#FAF9F6' : catMeta.color}"></span>`
+          : '';
+
+        btn.innerHTML = `${dotHtml}<span>${cat}</span>`;
+        btn.addEventListener('click', () => {
+          state.activeCategory = cat;
+          renderCategoryChips();
+          renderMarkers();
+          // If currently selected place is now hidden, close its sheet
+          if (state.selectedPlace && !getVisiblePlaces().includes(state.selectedPlace)) {
+            closeAllSheets();
+          }
+        });
+
+        container.appendChild(btn);
+      });
+    }
+
+    function renderWhoseListUI() {
+      const container = document.getElementById('whoseListItems');
+      const dot = document.getElementById('listFilterDot');
+      container.innerHTML = '';
+
+      // Show dot indicator on Lists button if any list is filtered out
+      if (state.activeLists.size < ALL_LISTS.length) {
+        dot.classList.remove('hidden');
+      } else {
+        dot.classList.add('hidden');
+      }
+
+      ALL_LISTS.forEach(listName => {
+        const checked = state.activeLists.has(listName);
+        const count = PLACES.filter(p => p.list === listName).length;
+
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition ' +
+          (checked ? 'bg-accentSoft text-ink' : 'bg-ink/[0.03] text-muted');
+
+        row.innerHTML = `
+          <span class="flex items-center gap-2.5">
+            <span class="w-5 h-5 rounded-md flex items-center justify-center border ${checked ? 'bg-accent border-accent text-paper' : 'border-ink/25 bg-paper'}">
+              ${checked ? '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>' : ''}
+            </span>
+            <span>${listName}</span>
+          </span>
+          <span class="text-xs text-muted">${count}</span>
+        `;
+
+        row.addEventListener('click', () => {
+          if (state.activeLists.has(listName)) {
+            state.activeLists.delete(listName);
+          } else {
+            state.activeLists.add(listName);
+          }
+          renderWhoseListUI();
+          renderMarkers();
+        });
+
+        container.appendChild(row);
+      });
+    }
+
+    /* =========================================================================
+       6. BOTTOM SHEETS (PLACE DETAIL, HOTEL TAXI CARD, NEAR ME)
+       ========================================================================= */
+
+    function hidePopover() {
+      document.getElementById('whoseListPopover').classList.add('hidden');
+    }
+
+    function closeAllSheets() {
+      ['placeSheet', 'hotelSheet', 'nearMeSheet', 'runSheet'].forEach(id => {
+        const el = document.getElementById(id);
+        el.classList.remove('sheet-visible');
+        el.classList.add('sheet-hidden');
+      });
+      hidePopover();
+      state.selectedPlace = null;
+      state.selectedRun = null;
+      selectedRingsLayer.clearLayers();
+      renderMarkers();
+      renderSkiMap();
+    }
+
+    function showSheet(sheetId) {
+      ['placeSheet', 'hotelSheet', 'nearMeSheet', 'runSheet'].forEach(id => {
+        const el = document.getElementById(id);
+        if (id === sheetId) {
+          el.classList.remove('sheet-hidden');
+          el.classList.add('sheet-visible');
+        } else {
+          el.classList.remove('sheet-visible');
+          el.classList.add('sheet-hidden');
+        }
+      });
+      hidePopover();
+    }
+
+    // Open Ski Run Detail Card & highlight selected run
+    function selectSkiRun(run) {
+      state.selectedPlace = null;
+      state.selectedRun = run;
+      selectedRingsLayer.clearLayers();
+      renderMarkers();
+      renderSkiMap();
+
+      const meta = PISTE_COLORS[run.difficulty] || PISTE_COLORS.blue;
+      const badge = document.getElementById('runDifficultyBadge');
+      badge.style.backgroundColor = meta.hex;
+      badge.textContent = `#${run.number} · ${meta.label}`;
+
+      document.getElementById('runStatsBadge').textContent = run.stats;
+      document.getElementById('runTitle').textContent = run.name;
+      document.getElementById('runNote').textContent = run.note;
+
+      showSheet('runSheet');
+    }
+
+    // Open Place Detail Card + draw 5 min & 10 min walking rings around selected place
+    function selectPlace(place) {
+      state.selectedRun = null;
+      state.selectedPlace = place;
+      renderMarkers();
+      renderSkiMap();
+
+      // Draw 5 min & 10 min walking circles around the selected place
+      drawWalkingCircles(selectedRingsLayer, place.lat, place.lng, true);
+
+      // Smoothly centre the pin slightly above the bottom sheet
+      map.flyTo([place.lat - 0.0012, place.lng], Math.max(map.getZoom(), 15), { duration: 0.45 });
+
+      const catMeta = CATEGORIES[place.category] || { color: '#1E5B63' };
+      const catBadge = document.getElementById('placeCategoryBadge');
+      catBadge.style.backgroundColor = catMeta.color + '1A';
+      catBadge.style.color = catMeta.color;
+      catBadge.innerHTML = `<span class="w-2 h-2 rounded-full" style="background:${catMeta.color}"></span>${place.category}`;
+
+      document.getElementById('placeListBadge').textContent = `List: ${place.list}`;
+      document.getElementById('placeName').textContent = place.name;
+      document.getElementById('placeNote').textContent = place.note || 'No note added yet.';
+      document.getElementById('placeHours').textContent = place.hours || 'Check opening hours locally';
+
+      // Show walking distance from hotel (and from user if nearby)
+      const distHotel = getDistanceMeters(HOTEL.lat, HOTEL.lng, place.lat, place.lng);
+      let metaText = `${formatWalkTime(distHotel)} from ${HOTEL.name}`;
+      if (state.userLocation) {
+        const distUser = getDistanceMeters(state.userLocation.lat, state.userLocation.lng, place.lat, place.lng);
+        if (distUser < 25000) {
+          metaText = `${formatWalkTime(distUser)} from you · ${formatWalkTime(distHotel)} from hotel`;
+        }
+      }
+      document.getElementById('placeDistanceMeta').textContent = metaText;
+
+      // Walking Directions & Open in Google Maps links
+      const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${place.lat},${place.lng}&travelmode=walking`;
+      const mapsUrl = place.googleMapsUrl && place.googleMapsUrl.trim() !== ''
+        ? place.googleMapsUrl
+        : `https://www.google.com/maps/search/?api=1&query=${place.lat},${place.lng}`;
+
+      document.getElementById('placeDirectionsBtn').href = directionsUrl;
+      document.getElementById('placeMapsBtn').href = mapsUrl;
+
+      showSheet('placeSheet');
+    }
+
+    // Open Hotel / Taxi Driver Card & recentre on VAYA Zell am See
+    function openHotelSheet() {
+      state.selectedPlace = null;
+      selectedRingsLayer.clearLayers();
+      renderMarkers();
+
+      map.flyTo([HOTEL.lat - 0.0012, HOTEL.lng], 15, { duration: 0.5 });
+
+      document.getElementById('hotelDates').textContent = HOTEL.dates;
+      document.getElementById('hotelNameTitle').textContent = HOTEL.name;
+      document.getElementById('hotelAddressLocal').textContent = HOTEL.addressLocal;
+      document.getElementById('hotelAddressEn').textContent = HOTEL.addressEn;
+      document.getElementById('hotelDirectionsBtn').href =
+        `https://www.google.com/maps/dir/?api=1&destination=${HOTEL.lat},${HOTEL.lng}&travelmode=walking`;
+
+      showSheet('hotelSheet');
+    }
+
+    // Render Near Me list sorted by distance
+    function renderNearMeList(originLat, originLng, originLabel) {
+      const listEl = document.getElementById('nearMeList');
+      const titleEl = document.getElementById('nearMeTitle');
+      const farNotice = document.getElementById('farAwayNotice');
+
+      titleEl.textContent = originLabel === 'hotel' ? 'Nearest to VAYA Hotel' : 'Nearest to you';
+
+      const distToHotel = getDistanceMeters(originLat, originLng, HOTEL.lat, HOTEL.lng);
+      if (originLabel === 'user' && distToHotel > 25000) {
+        farNotice.classList.remove('hidden');
+      } else {
+        farNotice.classList.add('hidden');
+      }
+
+      const visible = getVisiblePlaces();
+      const sorted = visible
+        .map(place => ({
+          place,
+          meters: getDistanceMeters(originLat, originLng, place.lat, place.lng)
+        }))
+        .sort((a, b) => a.meters - b.meters);
+
+      if (sorted.length === 0) {
+        listEl.innerHTML = `<p class="text-sm text-muted py-6 text-center">No places match your current filters.</p>`;
+        return;
+      }
+
+      listEl.innerHTML = '';
+      sorted.forEach(({ place, meters }) => {
+        const catMeta = CATEGORIES[place.category] || { color: '#1E5B63' };
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'w-full text-left py-3 px-2 flex items-center justify-between gap-3 hover:bg-ink/[0.03] active:bg-ink/[0.06] rounded-xl transition';
+
+        const mins = Math.max(1, Math.round(meters / WALK_METERS_PER_MIN));
+        const walkBadge = meters > 15000
+          ? `${(meters / 1000).toFixed(0)} km`
+          : `${mins} min`;
+
+        row.innerHTML = `
+          <div class="flex items-center gap-3 min-w-0">
+            <span class="w-3 h-3 rounded-full shrink-0" style="background:${catMeta.color}"></span>
+            <div class="min-w-0">
+              <div class="text-sm font-semibold text-ink truncate">${place.name}</div>
+              <div class="text-xs text-muted truncate">${place.category} · ${place.list}</div>
+            </div>
+          </div>
+          <div class="shrink-0 text-right">
+            <div class="text-xs font-bold text-accent bg-accentSoft px-2.5 py-1 rounded-full">${walkBadge}</div>
+          </div>
+        `;
+
+        row.addEventListener('click', () => {
+          selectPlace(place);
+        });
+
+        listEl.appendChild(row);
+      });
+    }
+
+    // Trigger Phone Geolocation + Blue Dot + Near Me Sheet
+    function handleNearMe() {
+      if (!navigator.geolocation) {
+        showToast('Location not supported — showing nearest to hotel');
+        renderNearMeList(HOTEL.lat, HOTEL.lng, 'hotel');
+        showSheet('nearMeSheet');
+        return;
+      }
+
+      showToast('Finding your location...');
+
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          const { latitude, longitude } = pos.coords;
+          state.userLocation = { lat: latitude, lng: longitude };
+
+          // Place or update pulsing blue dot
+          if (userLocationMarker) {
+            userLocationMarker.setLatLng([latitude, longitude]);
+          } else {
+            userLocationMarker = L.marker([latitude, longitude], {
+              icon: L.divIcon({
+                className: 'custom-pin-wrapper',
+                html: '<div class="user-location-dot"></div>',
+                iconSize: [18, 18],
+                iconAnchor: [9, 9]
+              }),
+              zIndexOffset: 600
+            }).addTo(map);
+          }
+
+          // Only pan to user if they are in/near Zell am See; otherwise keep Zell am See in view
+          const distToTown = getDistanceMeters(latitude, longitude, HOTEL.lat, HOTEL.lng);
+          if (distToTown < 25000) {
+            map.flyTo([latitude - 0.001, longitude], 15, { duration: 0.5 });
+          }
+
+          renderNearMeList(latitude, longitude, 'user');
+          showSheet('nearMeSheet');
+        },
+        () => {
+          showToast('Location off — showing nearest to VAYA Hotel');
+          renderNearMeList(HOTEL.lat, HOTEL.lng, 'hotel');
+          showSheet('nearMeSheet');
+        },
+        { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 }
+      );
+    }
+
+    /* =========================================================================
+       7. SEARCH BY NAME
+       ========================================================================= */
+
+    const searchInput = document.getElementById('searchInput');
+    const clearSearchBtn = document.getElementById('clearSearchBtn');
+    const searchResultsEl = document.getElementById('searchResults');
+
+    function updateSearchResults() {
+      const q = searchInput.value.trim().toLowerCase();
+      if (!q) {
+        clearSearchBtn.classList.add('hidden');
+        searchResultsEl.classList.add('hidden');
+        searchResultsEl.innerHTML = '';
+        return;
+      }
+
+      clearSearchBtn.classList.remove('hidden');
+
+      const matches = PLACES.filter(p =>
+        p.name.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q) ||
+        (p.note && p.note.toLowerCase().includes(q))
+      );
+
+      if (matches.length === 0) {
+        searchResultsEl.innerHTML = `<div class="px-4 py-3 text-sm text-muted">No places found for "${searchInput.value.trim()}"</div>`;
+        searchResultsEl.classList.remove('hidden');
+        return;
+      }
+
+      searchResultsEl.innerHTML = '';
+      matches.forEach(place => {
+        const catMeta = CATEGORIES[place.category] || { color: '#1E5B63' };
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'w-full text-left px-4 py-3 flex items-center gap-3 hover:bg-ink/[0.04] active:bg-ink/[0.08] transition';
+        btn.innerHTML = `
+          <span class="w-3 h-3 rounded-full shrink-0" style="background:${catMeta.color}"></span>
+          <div class="min-w-0">
+            <div class="text-sm font-semibold text-ink truncate">${place.name}</div>
+            <div class="text-xs text-muted truncate">${place.category} · ${place.list}</div>
+          </div>
+        `;
+        btn.addEventListener('click', () => {
+          // Ensure place is visible even if filtered out
+          if (state.activeCategory !== 'All' && state.activeCategory !== place.category) {
+            state.activeCategory = 'All';
+            renderCategoryChips();
+          }
+          if (!state.activeLists.has(place.list)) {
+            state.activeLists.add(place.list);
+            renderWhoseListUI();
+          }
+          searchInput.value = '';
+          updateSearchResults();
+          searchInput.blur();
+          selectPlace(place);
+        });
+        searchResultsEl.appendChild(btn);
+      });
+
+      searchResultsEl.classList.remove('hidden');
+    }
+
+    searchInput.addEventListener('input', updateSearchResults);
+    clearSearchBtn.addEventListener('click', () => {
+      searchInput.value = '';
+      updateSearchResults();
+      searchInput.focus();
+    });
+
+    /* =========================================================================
+       8. EVENT LISTENERS & CLIPBOARD COPY
+       ========================================================================= */
+
+    document.getElementById('hotelBtn').addEventListener('click', openHotelSheet);
+    document.getElementById('nearMeBtn').addEventListener('click', handleNearMe);
+
+    // Quick Area Jump Buttons (Zell am See · Kaprun · Saalbach)
+    const AREA_VIEWS = {
+      zell:     { center: [47.3245, 12.7745], zoom: 13 },
+      kaprun:   { center: [47.2350, 12.7220], zoom: 12 },
+      saalbach: { center: [47.3860, 12.6480], zoom: 12 }
+    };
+    document.querySelectorAll('.area-jump-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const view = AREA_VIEWS[btn.dataset.area];
+        if (!view) return;
+        closeAllSheets();
+        map.flyTo(view.center, view.zoom, { duration: 0.55 });
+      });
+    });
+
+    document.getElementById('whoseListBtn').addEventListener('click', e => {
+      e.stopPropagation();
+      const pop = document.getElementById('whoseListPopover');
+      pop.classList.toggle('hidden');
+    });
+
+    document.getElementById('selectAllListsBtn').addEventListener('click', () => {
+      ALL_LISTS.forEach(l => state.activeLists.add(l));
+      renderWhoseListUI();
+      renderMarkers();
+    });
+
+    document.getElementById('sortFromHotelBtn').addEventListener('click', () => {
+      renderNearMeList(HOTEL.lat, HOTEL.lng, 'hotel');
+    });
+
+    document.getElementById('closePlaceSheet').addEventListener('click', closeAllSheets);
+    document.getElementById('closeHotelSheet').addEventListener('click', closeAllSheets);
+    document.getElementById('closeNearMeSheet').addEventListener('click', closeAllSheets);
+    document.getElementById('closeRunSheet').addEventListener('click', closeAllSheets);
+
+    // Zoom to fit the full selected ski run
+    document.getElementById('zoomToRunBtn').addEventListener('click', () => {
+      if (!state.selectedRun) return;
+      const bounds = L.latLngBounds(state.selectedRun.coords);
+      map.fitBounds(bounds, { paddingTopLeft: [40, 120], paddingBottomRight: [40, 260], maxZoom: 15 });
+    });
+
+    // Toggle Ski Map (Coloured Pistes + Lift Lines + OpenSnowMap Overlay)
+    document.getElementById('togglePistesBtn').addEventListener('click', () => {
+      state.showPistes = !state.showPistes;
+      const btn = document.getElementById('togglePistesBtn');
+      const legend = document.getElementById('pisteLegend');
+
+      btn.setAttribute('aria-pressed', state.showPistes ? 'true' : 'false');
+      if (state.showPistes) {
+        btn.className = 'flex items-center gap-1.5 h-9 px-3 rounded-full bg-accent text-paper text-xs font-semibold shadow-md active:scale-95 transition';
+        legend.classList.remove('hidden');
+        if (!map.hasLayer(openSnowMapLayer)) openSnowMapLayer.addTo(map);
+        renderSkiMap();
+      } else {
+        btn.className = 'flex items-center gap-1.5 h-9 px-3 rounded-full bg-paper/95 text-ink border border-ink/10 text-xs font-semibold shadow-md active:scale-95 transition';
+        legend.classList.add('hidden');
+        if (map.hasLayer(openSnowMapLayer)) map.removeLayer(openSnowMapLayer);
+        skiMapLayer.clearLayers();
+        if (state.selectedRun) closeAllSheets();
+      }
+    });
+
+    // Copy hotel address safely inside iframes & mobile browsers
+    document.getElementById('copyHotelAddressBtn').addEventListener('click', () => {
+      const text = `${HOTEL.name}, ${HOTEL.addressLocal}`;
+      try {
+        const tempInput = document.createElement('textarea');
+        tempInput.value = text;
+        tempInput.style.position = 'fixed';
+        tempInput.style.opacity = '0';
+        document.body.appendChild(tempInput);
+        tempInput.select();
+        document.execCommand('copy');
+        document.body.removeChild(tempInput);
+        showToast('Hotel address copied');
+      } catch (err) {
+        showToast('Could not copy address');
+      }
+    });
+
+    // Dismiss popovers/sheets when tapping empty map area
+    map.on('click', () => {
+      closeAllSheets();
+      searchResultsEl.classList.add('hidden');
+    });
+
+    /* =========================================================================
+       9. INITIAL RENDER
+       ========================================================================= */
+    renderCategoryChips();
+    renderWhoseListUI();
+    renderSkiMap();
+    renderMarkers();
+  </script>
+</body>
+</html>
