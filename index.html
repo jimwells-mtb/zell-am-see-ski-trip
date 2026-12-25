@@ -1,3 +1,4 @@
+```html
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -268,28 +269,42 @@
   <!-- =====================================================================
        SKI PISTES TOGGLE & COMPACT LEGEND (Above bottom bar, left side)
        ===================================================================== -->
-  <div class="fixed bottom-[86px] left-3 z-20 flex items-center gap-1.5 pointer-events-auto">
-    <button
-      id="togglePistesBtn"
-      type="button"
-      aria-pressed="true"
-      class="flex items-center gap-1.5 h-9 px-3 rounded-full bg-accent text-paper text-xs font-semibold shadow-md active:scale-95 transition"
-    >
-      <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M3 19l6-11 4 7 3-5 5 9H3z"/>
-      </svg>
-      <span>Ski Map</span>
-    </button>
+  <div class="fixed bottom-[86px] left-3 right-3 z-20 flex items-center justify-between gap-1.5 pointer-events-none">
+    <div class="flex items-center gap-1.5 pointer-events-auto overflow-x-auto no-scrollbar">
+      <button
+        id="togglePistesBtn"
+        type="button"
+        aria-pressed="true"
+        class="shrink-0 flex items-center gap-1.5 h-9 px-3 rounded-full bg-accent text-paper text-xs font-semibold shadow-md active:scale-95 transition"
+      >
+        <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 19l6-11 4 7 3-5 5 9H3z"/>
+        </svg>
+        <span>Ski Map</span>
+      </button>
 
-    <div
-      id="pisteLegend"
-      class="flex items-center gap-2.5 h-9 px-3 rounded-full bg-paper/95 backdrop-blur-md border border-ink/10 shadow-md text-[11px] font-semibold text-ink"
-    >
-      <span class="flex items-center gap-1"><span class="w-2.5 h-1 rounded-full bg-[#2563EB]"></span>Blue</span>
-      <span class="flex items-center gap-1"><span class="w-2.5 h-1 rounded-full bg-[#DC2626]"></span>Red</span>
-      <span class="flex items-center gap-1"><span class="w-2.5 h-1 rounded-full bg-[#18181B]"></span>Black</span>
-      <span class="flex items-center gap-1"><span class="w-3 border-t-2 border-dashed border-[#475569]"></span>Lift</span>
+      <div
+        id="pisteLegend"
+        class="shrink-0 flex items-center gap-2 h-9 px-2.5 rounded-full bg-paper/95 backdrop-blur-md border border-ink/10 shadow-md text-[11px] font-semibold text-ink"
+      >
+        <span class="flex items-center gap-1"><span class="w-2 h-1 rounded-full bg-[#2563EB]"></span>Blue</span>
+        <span class="flex items-center gap-1"><span class="w-2 h-1 rounded-full bg-[#DC2626]"></span>Red</span>
+        <span class="flex items-center gap-1"><span class="w-2 h-1 rounded-full bg-[#18181B]"></span>Black</span>
+        <span class="flex items-center gap-1"><span class="w-2.5 border-t-2 border-dashed border-[#475569]"></span>Lift</span>
+      </div>
     </div>
+
+    <!-- Quick Live Webcams Button -->
+    <button
+      id="webcamsBtn"
+      type="button"
+      class="shrink-0 pointer-events-auto flex items-center gap-1.5 h-9 px-3 rounded-full bg-paper/95 backdrop-blur-md border border-ink/10 text-ink text-xs font-semibold shadow-md hover:bg-paper active:scale-95 transition"
+    >
+      <svg class="w-3.5 h-3.5 text-[#0284C7] shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+      </svg>
+      <span>Cams</span>
+    </button>
   </div>
 
   <!-- =====================================================================
@@ -561,6 +576,36 @@
   </section>
 
   <!-- =====================================================================
+       BOTTOM SHEET 5: LIVE WEBCAMS (Zell am See · Kaprun · Saalbach)
+       ===================================================================== -->
+  <section
+    id="webcamSheet"
+    class="sheet-panel sheet-hidden fixed bottom-0 inset-x-0 z-30 safe-bottom px-3 pb-3"
+    aria-live="polite"
+  >
+    <div class="max-w-lg mx-auto bg-paper border border-ink/10 rounded-3xl shadow-2xl p-5 flex flex-col max-h-[65dvh]">
+      <div class="flex items-center justify-between gap-2 mb-1 shrink-0">
+        <div>
+          <h2 class="text-lg font-bold text-ink">Live Slope Webcams</h2>
+          <p class="text-xs text-muted">Check snow, visibility &amp; wind before heading up</p>
+        </div>
+        <button
+          id="closeWebcamSheet"
+          type="button"
+          aria-label="Close webcams"
+          class="w-9 h-9 flex items-center justify-center rounded-full bg-ink/5 text-muted hover:text-ink active:scale-95 shrink-0"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" d="M6 6l12 12M18 6L6 18"></path>
+          </svg>
+        </button>
+      </div>
+
+      <div id="webcamList" class="mt-3 overflow-y-auto divide-y divide-ink/5 -mx-2 px-2"></div>
+    </div>
+  </section>
+
+  <!-- =====================================================================
        SUBTLE TOAST MESSAGE (No alert() dialogs)
        ===================================================================== -->
   <div
@@ -593,6 +638,8 @@
       'Ski & Lifts':          { color: '#1E5B63', icon: 'mountain' },
       'Ski Bus':              { color: '#2B6CB0', icon: 'bus' },
       'Mountain Bars & Food': { color: '#A63D40', icon: 'glass' },
+      'Vegan-friendly':       { color: '#2F855A', icon: 'leaf' },
+      'Webcams':              { color: '#0284C7', icon: 'camera' },
       'Food':                 { color: '#C2593F', icon: 'utensils' },
       'Coffee':               { color: '#7C5338', icon: 'coffee' },
       'Shops':                { color: '#3B6E8C', icon: 'bag' },
@@ -1046,6 +1093,131 @@
         googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x47771d2061e49985:0xa408357f10faf052'
       },
       {
+        name: 'Deins & Meins',
+        category: 'Vegan-friendly',
+        lat: 47.3233,
+        lng: 12.7985,
+        note: 'Top pick for vegan options in Zell am See: vegan bruschetta, French onion soup with vegan cheese, plant-based hamburger, Toscana pasta with coconut cheese & vegan matcha panna cotta.',
+        hours: 'Mon, Thu–Sun 17:00 – 00:00 (Closed Tue & Wed)',
+        list: 'Ours',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x47771cdf5f5a83e3:0x72245191830f0e7c'
+      },
+      {
+        name: 'Kraftwerk Restaurant & Winebar',
+        category: 'Vegan-friendly',
+        lat: 47.3237,
+        lng: 12.7936,
+        note: 'Stylish modern restaurant right on Schmittenstraße (easy walk or Line 71 bus from VAYA) with clearly marked vegan dishes and great wines.',
+        hours: 'Daily 17:00 – 23:00',
+        list: 'Ours',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x47771d277a8f67bd:0xf40309f6a985f305'
+      },
+      {
+        name: 'The Burger Factory',
+        category: 'Vegan-friendly',
+        lat: 47.3229,
+        lng: 12.8004,
+        note: 'Casual burger spot in town centre with customisable plant-based / vegan burgers and crispy fries.',
+        hours: 'Daily 12:00 – 22:00',
+        list: 'Friend 1',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x47771d2078e34b3d:0x4a80c18f4dde3379'
+      },
+      {
+        name: 'Restaurant Steinerwirt',
+        category: 'Vegan-friendly',
+        lat: 47.3239,
+        lng: 12.7966,
+        note: 'Historic Austrian inn in the old town with dedicated vegan & vegetarian Alpine dishes alongside traditional classics.',
+        hours: 'Daily 12:00 – 22:00',
+        list: 'Ours',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x47771d20a9222b01:0x84d2bd8becc24a9e'
+      },
+      {
+        name: 'Restaurant Ali Baba',
+        category: 'Vegan-friendly',
+        lat: 47.3231,
+        lng: 12.8002,
+        note: 'Central Middle Eastern & Indian kitchen near the lake — loads of naturally vegan falafel, hummus, mezze and vegetable curries.',
+        hours: 'Daily 09:00 – 23:00',
+        list: 'Friend 2',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x47771d20609bdebf:0xf10cff958ce1da54'
+      },
+      {
+        name: 'Shiraz',
+        category: 'Vegan-friendly',
+        lat: 47.3025,
+        lng: 12.7928,
+        note: 'Warm Persian & Italian restaurant in Schüttdorf (near areitXpress / Bus 660) with fresh vegan Persian stews, salads and customisable dishes.',
+        hours: 'Mon–Tue, Thu–Sun 12:00 – 22:00 (Closed Wed)',
+        list: 'Friend 1',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x47771cc04048c82d:0x820b1053cf97511c'
+      },
+      {
+        name: 'Hongmei Asia Restaurant',
+        category: 'Vegan-friendly',
+        lat: 47.3082,
+        lng: 12.7965,
+        note: 'Lakeside Asian & Thai restaurant with tofu & vegetable curries, stir-fries and vegan sushi.',
+        hours: 'Daily 11:00 – 15:00, 16:30 – 23:00',
+        list: 'Friend 2',
+        googleMapsUrl: 'https://www.google.com/maps/place//data=!4m2!3m1!1s0x47771c95090fca2d:0xe1e68575e98c1bc8'
+      },
+      {
+        name: 'Live Cam: Schmittenhöhe Summit (1,965 m)',
+        category: 'Webcams',
+        lat: 47.3296,
+        lng: 12.7370,
+        note: 'Official 360° live panorama cam at the Schmittenhöhe summit — check visibility and snow before taking trassXpress up.',
+        hours: 'Live 24/7 stream',
+        list: 'Ours',
+        webcamUrl: 'https://www.schmitten.at/en/Service/Webcams',
+        googleMapsUrl: 'https://www.schmitten.at/en/Service/Webcams'
+      },
+      {
+        name: 'Live Cam: Areit & Glocknerwiese (1,400 m)',
+        category: 'Webcams',
+        lat: 47.3071,
+        lng: 12.7618,
+        note: 'Live view across the sunny Glocknerwiese family slopes and Areit top station.',
+        hours: 'Live 24/7 stream',
+        list: 'Ours',
+        webcamUrl: 'https://www.schmitten.at/en/Service/Webcams',
+        googleMapsUrl: 'https://www.schmitten.at/en/Service/Webcams'
+      },
+      {
+        name: 'Live Cam: Zell am See & Lake Panorama',
+        category: 'Webcams',
+        lat: 47.3248,
+        lng: 12.8012,
+        note: 'Live town & Lake Zell panorama camera — check valley weather and cloud ceiling.',
+        hours: 'Live 24/7 stream',
+        list: 'Ours',
+        webcamUrl: 'https://www.zellamsee-kaprun.com/en/service/live/webcams',
+        googleMapsUrl: 'https://www.zellamsee-kaprun.com/en/service/live/webcams'
+      },
+      {
+        name: 'Live Cam: Kitzsteinhorn Gipfel (3,029 m)',
+        category: 'Webcams',
+        lat: 47.1936,
+        lng: 12.6872,
+        note: 'Glacier summit & Alpincenter live cams plus wind/snow-depth status — essential check before catching the 660 bus to Kaprun!',
+        hours: 'Live 24/7 stream',
+        list: 'Ours',
+        webcamUrl: 'https://www.kitzsteinhorn.at/de/service/informationen/wetter-webcams',
+        googleMapsUrl: 'https://www.kitzsteinhorn.at/de/service/informationen/wetter-webcams'
+      },
+      {
+        name: 'Live Cam: Saalbach Schattberg & Kohlmais',
+        category: 'Webcams',
+        lat: 47.3718,
+        lng: 12.6368,
+        note: 'Interactive 360° live cams for Schattberg Ost (2,020 m), Kohlmais (1,794 m), and Hinterglemm with live temperature & wind.',
+        hours: 'Live 24/7 stream',
+        list: 'Ours',
+        webcamUrl: 'https://www.saalbach.com/de/live-info/livecams',
+        googleMapsUrl: 'https://www.saalbach.com/de/live-info/livecams'
+      },
+      {
         name: 'Bella Bean Coffee Roastery',
         category: 'Coffee',
         lat: 47.3235,
@@ -1290,6 +1462,46 @@
       { name: 'Gletscherjet 1–2 & Gipfelbahn',   coords: [[47.2305, 12.7252], [47.2248, 12.7056], [47.2118, 12.6912], [47.1932, 12.6878]] }
     ];
 
+    // Official Live Webcam Directory for the quick "Cams" sheet
+    const WEBCAMS = [
+      {
+        area: 'Zell am See · Schmittenhöhe',
+        name: 'Schmittenhöhe Summit, Sonnkogel & Areit',
+        elevation: '1,400 – 1,965 m',
+        note: 'All live slope cams right above VAYA Hotel',
+        url: 'https://www.schmitten.at/en/Service/Webcams',
+        lat: 47.3296,
+        lng: 12.7370
+      },
+      {
+        area: 'Zell am See · Lake & Valley',
+        name: 'Zell am See–Kaprun Panorama Cams',
+        elevation: '757 m',
+        note: 'Lake Zell, town centre & valley weather',
+        url: 'https://www.zellamsee-kaprun.com/en/service/live/webcams',
+        lat: 47.3248,
+        lng: 12.8012
+      },
+      {
+        area: 'Kaprun · Glacier & Maiskogel',
+        name: 'Kitzsteinhorn Gipfel, Alpincenter & Maiskogel',
+        elevation: '1,570 – 3,029 m',
+        note: 'Live glacier cams, snow depth & wind alerts',
+        url: 'https://www.kitzsteinhorn.at/de/service/informationen/wetter-webcams',
+        lat: 47.1936,
+        lng: 12.6872
+      },
+      {
+        area: 'Saalbach Hinterglemm',
+        name: 'Schattberg Ost, Kohlmais & Reiterkogel',
+        elevation: '1,467 – 2,020 m',
+        note: '360° live panoramas, temperature & wind speed',
+        url: 'https://www.saalbach.com/de/live-info/livecams',
+        lat: 47.3718,
+        lng: 12.6368
+      }
+    ];
+
     /* =========================================================================
        2. APP STATE & HELPERS
        ========================================================================= */
@@ -1314,6 +1526,8 @@
       mountain: '<path stroke-linecap="round" stroke-linejoin="round" d="M3 19l6-11 4 7 3-5 5 9H3z"/>',
       bus:      '<rect x="5" y="4" width="14" height="13" rx="2.5" stroke-linecap="round" stroke-linejoin="round"/><path stroke-linecap="round" stroke-linejoin="round" d="M5 11h14M8 17v2m8-2v2M8.5 14h.01M15.5 14h.01"/>',
       glass:    '<path stroke-linecap="round" stroke-linejoin="round" d="M8 21h8m-4-9v9M6 4h12l-1.2 5.4A5 5 0 0112 13a5 5 0 01-4.8-3.6L6 4z"/>',
+      leaf:     '<path stroke-linecap="round" stroke-linejoin="round" d="M5 21c.5-4.5 2.5-8 7-10M5 21c6 0 13-3 14-14-7 0-14 3-14 14z"/>',
+      camera:   '<path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/>',
       utensils: '<path stroke-linecap="round" stroke-linejoin="round" d="M7 3v7a2 2 0 002 2v9m0-18v7m4-7v7a2 2 0 01-2 2m7-9v18m0-18c2 1 2 6 0 9"/>',
       coffee:   '<path stroke-linecap="round" stroke-linejoin="round" d="M17 8h1a3 3 0 010 6h-1M5 8h12v7a4 4 0 01-4 4H9a4 4 0 01-4-4V8zm3-4h6"/>',
       bag:      '<path stroke-linecap="round" stroke-linejoin="round" d="M6 8h12l-1 12H7L6 8zm3 0V6a3 3 0 016 0v2"/>',
@@ -1669,7 +1883,7 @@
     }
 
     function closeAllSheets() {
-      ['placeSheet', 'hotelSheet', 'nearMeSheet', 'runSheet'].forEach(id => {
+      ['placeSheet', 'hotelSheet', 'nearMeSheet', 'runSheet', 'webcamSheet'].forEach(id => {
         const el = document.getElementById(id);
         el.classList.remove('sheet-visible');
         el.classList.add('sheet-hidden');
@@ -1680,6 +1894,58 @@
       selectedRingsLayer.clearLayers();
       renderMarkers();
       renderSkiMap();
+    }
+
+    function showSheet(sheetId) {
+      ['placeSheet', 'hotelSheet', 'nearMeSheet', 'runSheet', 'webcamSheet'].forEach(id => {
+        const el = document.getElementById(id);
+        if (id === sheetId) {
+          el.classList.remove('sheet-hidden');
+          el.classList.add('sheet-visible');
+        } else {
+          el.classList.remove('sheet-visible');
+          el.classList.add('sheet-hidden');
+        }
+      });
+      hidePopover();
+    }
+
+    // Open Live Webcams Directory Sheet
+    function openWebcamSheet() {
+      const container = document.getElementById('webcamList');
+      container.innerHTML = '';
+
+      WEBCAMS.forEach(cam => {
+        const row = document.createElement('div');
+        row.className = 'py-3 px-2 flex items-center justify-between gap-3';
+        row.innerHTML = `
+          <button type="button" class="text-left min-w-0 flex-1 group">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-[#0284C7]">${cam.area} · ${cam.elevation}</div>
+            <div class="text-sm font-bold text-ink truncate group-hover:text-accent">${cam.name}</div>
+            <div class="text-xs text-muted truncate">${cam.note}</div>
+          </button>
+          <a
+            href="${cam.url}"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="shrink-0 inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl bg-accent text-paper text-xs font-semibold shadow-sm hover:bg-accentDark active:scale-95 transition"
+          >
+            <span>Live</span>
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+            </svg>
+          </a>
+        `;
+
+        // Tapping the text side flies to that webcam on the map
+        row.querySelector('button').addEventListener('click', () => {
+          map.flyTo([cam.lat - 0.002, cam.lng], 13, { duration: 0.5 });
+        });
+
+        container.appendChild(row);
+      });
+
+      showSheet('webcamSheet');
     }
 
     function showSheet(sheetId) {
@@ -1719,46 +1985,46 @@
     // Open Place Detail Card + draw 5 min & 10 min walking rings around selected place
     function selectPlace(place) {
       state.selectedRun = null;
-      state.selectedPlace = place;
-      renderMarkers();
-      renderSkiMap();
+      // Walking Directions & Open in Google Maps links (or Live Webcam link for camera pins)
+      const dirBtn = document.getElementById('placeDirectionsBtn');
+      const mapsBtn = document.getElementById('placeMapsBtn');
 
-      // Draw 5 min & 10 min walking circles around the selected place
-      drawWalkingCircles(selectedRingsLayer, place.lat, place.lng, true);
+      if (place.webcamUrl) {
+        dirBtn.href = place.webcamUrl;
+        dirBtn.innerHTML = `
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+          </svg>
+          Watch Live Cam
+        `;
+        mapsBtn.href = `https://www.google.com/maps/search/?api=1&query=${place.lat},${place.lng}`;
+        mapsBtn.innerHTML = `
+          <svg class="w-4 h-4 text-accent" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+          </svg>
+          View on Map
+        `;
+      } else {
+        const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${place.lat},${place.lng}&travelmode=walking`;
+        const mapsUrl = place.googleMapsUrl && place.googleMapsUrl.trim() !== ''
+          ? place.googleMapsUrl
+          : `https://www.google.com/maps/search/?api=1&query=${place.lat},${place.lng}`;
 
-      // Smoothly centre the pin slightly above the bottom sheet
-      map.flyTo([place.lat - 0.0012, place.lng], Math.max(map.getZoom(), 15), { duration: 0.45 });
-
-      const catMeta = CATEGORIES[place.category] || { color: '#1E5B63' };
-      const catBadge = document.getElementById('placeCategoryBadge');
-      catBadge.style.backgroundColor = catMeta.color + '1A';
-      catBadge.style.color = catMeta.color;
-      catBadge.innerHTML = `<span class="w-2 h-2 rounded-full" style="background:${catMeta.color}"></span>${place.category}`;
-
-      document.getElementById('placeListBadge').textContent = `List: ${place.list}`;
-      document.getElementById('placeName').textContent = place.name;
-      document.getElementById('placeNote').textContent = place.note || 'No note added yet.';
-      document.getElementById('placeHours').textContent = place.hours || 'Check opening hours locally';
-
-      // Show walking distance from hotel (and from user if nearby)
-      const distHotel = getDistanceMeters(HOTEL.lat, HOTEL.lng, place.lat, place.lng);
-      let metaText = `${formatWalkTime(distHotel)} from ${HOTEL.name}`;
-      if (state.userLocation) {
-        const distUser = getDistanceMeters(state.userLocation.lat, state.userLocation.lng, place.lat, place.lng);
-        if (distUser < 25000) {
-          metaText = `${formatWalkTime(distUser)} from you · ${formatWalkTime(distHotel)} from hotel`;
-        }
+        dirBtn.href = directionsUrl;
+        dirBtn.innerHTML = `
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
+          </svg>
+          Directions
+        `;
+        mapsBtn.href = mapsUrl;
+        mapsBtn.innerHTML = `
+          <svg class="w-4 h-4 text-accent" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+          </svg>
+          Google Maps
+        `;
       }
-      document.getElementById('placeDistanceMeta').textContent = metaText;
-
-      // Walking Directions & Open in Google Maps links
-      const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${place.lat},${place.lng}&travelmode=walking`;
-      const mapsUrl = place.googleMapsUrl && place.googleMapsUrl.trim() !== ''
-        ? place.googleMapsUrl
-        : `https://www.google.com/maps/search/?api=1&query=${place.lat},${place.lng}`;
-
-      document.getElementById('placeDirectionsBtn').href = directionsUrl;
-      document.getElementById('placeMapsBtn').href = mapsUrl;
 
       showSheet('placeSheet');
     }
@@ -2005,8 +2271,8 @@
     document.getElementById('closeHotelSheet').addEventListener('click', closeAllSheets);
     document.getElementById('closeNearMeSheet').addEventListener('click', closeAllSheets);
     document.getElementById('closeRunSheet').addEventListener('click', closeAllSheets);
-
-    // Zoom to fit the full selected ski run
+    document.getElementById('closeWebcamSheet').addEventListener('click', closeAllSheets);
+    document.getElementById('webcamsBtn').addEventListener('click', openWebcamSheet);
     document.getElementById('zoomToRunBtn').addEventListener('click', () => {
       if (!state.selectedRun) return;
       const bounds = L.latLngBounds(state.selectedRun.coords);
@@ -2068,3 +2334,4 @@
   </script>
 </body>
 </html>
+```
